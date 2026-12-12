@@ -1,18 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
+  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemFilePreview, ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
 } from '../shared/api';
 import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { activateSlice as activateMaterialSlice, retireSlice as retireMaterialSlice, MAX_ACTIVE_SLICES } from '../core/materials';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
 import { applyOutcome, newSkill } from '../core/ladder';
+import { offlineHint } from '../core/offline';
 import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
 import { autoEscalate, HINT_NAMES, nextHintLevel, sessionDone, shouldSwitchToWorkedExamples } from '../core/session';
 import {
   buildJudgeUser, buildTutorSystem, canIssueVerdict, capConfidence, JUDGE_SYSTEM, learnerSummary, parseVerdict,
 } from '../core/tutor';
 import { MAX_PROBLEMS_PER_IMPORT, normalizeNumber } from '../core/importer';
+import { parseProblemFile } from '../core/problem-file';
 import type { AttemptRow, Store } from './db';
 import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
@@ -228,6 +230,33 @@ export class Trainer {
   }
   async previewImport(req: ImportRequest): Promise<ImportPreview> {
     return this.importer().preview(req);
+  }
+
+  async previewProblemJson(raw: string): Promise<ProblemFilePreview> {
+    const pack = parseProblemFile(raw, this.subjects());
+    return {
+      book: pack.book, subjectId: pack.subjectId,
+      subjectLabel: this.subjects().find((subject) => subject.id === pack.subjectId)?.label ?? pack.subjectId,
+      section: pack.section, problems: pack.problems,
+    };
+  }
+
+  async commitProblemJson(raw: string): Promise<ImportCommitResult> {
+    const pack = parseProblemFile(raw, this.subjects());
+    const existing = new Set(this.store.allProblems()
+      .filter((problem) => problem.book.trim().toLowerCase() === pack.book.toLowerCase())
+      .map((problem) => normalizeNumber(problem.number)));
+    const fresh = pack.problems.filter((problem) => !existing.has(normalizeNumber(problem.number)));
+    const skipped = pack.problems.length - fresh.length;
+    if (fresh.length === 0) return { added: 0, skipped, sliceId: null, sliceStatus: null };
+    const slice = this.createSlice(pack.subjectId, pack.book, pack.section);
+    const now = this.now().toISOString();
+    const problems: Problem[] = fresh.map((problem) => ({
+      ...problem, id: randomUUID(), trust: problem.solution ? 'book' : 'none',
+      createdAt: now, sliceId: slice.id,
+    }));
+    this.store.db.transaction(() => problems.forEach((problem) => this.store.insertProblem(problem)))();
+    return { added: problems.length, skipped, sliceId: slice.id, sliceStatus: slice.status };
   }
   /** Add reviewed problems in one transaction. Problems whose number is already in the book are skipped. */
   async commitImport(book: string, items: NewProblem[], section = 'Imported section'): Promise<ImportCommitResult> {
@@ -455,6 +484,13 @@ export class Trainer {
     this.touch(a, this.now());
     this.sys(a, `${note ? note + ' ' : ''}Hint level ${level} unlocked: ${HINT_NAMES[level]}.`);
     this.store.updateAttempt(a);
+    if (!this.deps.hasApiKey()) {
+      const problem = this.store.getProblem(a.problemId)!;
+      this.sys(a, level === 4
+        ? 'The reference solution is now revealed below.'
+        : offlineHint(problem, level as 1 | 2 | 3));
+      return;
+    }
     await this.askTutor(a, `I'd like a hint at level ${level} (${HINT_NAMES[level]}). Give me exactly that much help and no more.`);
   }
 

@@ -7,6 +7,7 @@ import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { activateSlice as activateMaterialSlice, retireSlice as retireMaterialSlice, MAX_ACTIVE_SLICES } from '../core/materials';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
 import { applyOutcome, newSkill } from '../core/ladder';
+import { offlineHint } from '../core/offline';
 import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
 import { autoEscalate, HINT_NAMES, nextHintLevel, sessionDone, shouldSwitchToWorkedExamples } from '../core/session';
 import {
@@ -476,6 +477,13 @@ export class Trainer {
     this.touch(a, this.now());
     this.sys(a, `${note ? note + ' ' : ''}Hint level ${level} unlocked: ${HINT_NAMES[level]}.`);
     this.store.updateAttempt(a);
+    if (!this.deps.hasApiKey()) {
+      const problem = this.store.getProblem(a.problemId)!;
+      this.sys(a, level === 4
+        ? 'The reference solution is now revealed below.'
+        : offlineHint(problem, level as 1 | 2 | 3));
+      return;
+    }
     await this.askTutor(a, `I'd like a hint at level ${level} (${HINT_NAMES[level]}). Give me exactly that much help and no more.`);
   }
 

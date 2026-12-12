@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ProblemSummary } from '../shared/api';
-import { SUBJECT_PRESETS, type SubjectDefinition, techniqueLabelFor } from '../shared/subjects';
+import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { MathText } from './Math';
 
 export function Library({ onChange }: { onChange: () => void }) {
@@ -120,7 +120,7 @@ export function Library({ onChange }: { onChange: () => void }) {
             </div>
             <div className="statement"><MathText text={p.statement} /></div>
             {p.profile && <div className="sub">{p.profile.argumentTypes.join(', ')} · {p.profile.solutionSteps === null ? 'no reference step count' : p.profile.solutionSteps + ' solution steps'} · {p.profile.confidence} confidence</div>}
-            <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{techniqueLabelFor(t)}</span>)}</div>
+            <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{subjects.flatMap((subject) => subject.techniques).find((technique) => technique.id === t)?.label ?? t}</span>)}</div>
           </div>
         ))
       )}

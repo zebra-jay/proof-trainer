@@ -186,7 +186,7 @@ function WorkedExample(props: { attempt: AttemptView; busy: boolean; onSend: (t:
     <>
       <div className="card">
         <strong>Reference solution</strong>
-        {props.attempt.referenceSolution ? <MathText text={props.attempt.referenceSolution} /> : <p className="sub">No solution on file; reason it through with the tutor.</p>}
+        {props.attempt.referenceSolution ? <MathText text={props.attempt.referenceSolution} /> : <p className="sub">{props.attempt.tutorOnline ? 'No reference solution is on file; reason it through with the tutor.' : 'No reference solution is on file; use your previous attempt and your own reasoning.'}</p>}
       </div>
       <div className="card row">
         {props.attempt.tutorOnline ? (
@@ -194,7 +194,7 @@ function WorkedExample(props: { attempt: AttemptView; busy: boolean; onSend: (t:
             <input className="grow" value={msg} placeholder="Predict the next step, or ask about this one" onChange={(e) => setMsg(e.target.value)} />
             <button className="btn" disabled={props.busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>Send</button>
           </>
-        ) : <span className="sub">Read the solution and work through each step offline.</span>}
+        ) : <span className="sub">{props.attempt.referenceSolution ? 'Read the solution and work through each step offline.' : 'No reference solution is available; review your previous attempt.'}</span>}
         <button className="btn ghost" disabled={props.busy} onClick={props.onDone}>I understand it, finish</button>
       </div>
     </>

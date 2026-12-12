@@ -84,6 +84,24 @@ export class Store {
     this.db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
   }
 
+  listCustomSubjects(): SubjectDefinition[] {
+    const subjects = this.db.prepare('SELECT id, label FROM custom_subjects ORDER BY label COLLATE NOCASE').all() as Array<{ id: string; label: string }>;
+    const techniques = this.db.prepare('SELECT id, label FROM custom_techniques WHERE subject_id = ? ORDER BY rowid');
+    return subjects.map((subject) => ({
+      id: subject.id,
+      label: subject.label,
+      techniques: techniques.all(subject.id) as Array<{ id: string; label: string }>,
+    }));
+  }
+  insertCustomSubject(subject: SubjectDefinition): void {
+    const insert = this.db.transaction((value: SubjectDefinition) => {
+      this.db.prepare('INSERT INTO custom_subjects(id, label) VALUES(?, ?)').run(value.id, value.label);
+      const addTechnique = this.db.prepare('INSERT INTO custom_techniques(id, subject_id, label) VALUES(?, ?, ?)');
+      for (const technique of value.techniques) addTechnique.run(technique.id, value.id, technique.label);
+    });
+    insert(subject);
+  }
+
   private toProblem(r: any): Problem {
     return {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { ImportPreview, PickedPdf } from '../shared/api';
+import type { ProblemProfile } from '../shared/types';
 import { TECHNIQUES } from '../shared/techniques';
 import { MathText } from './Math';
 
@@ -14,6 +15,7 @@ interface Row {
   difficulty: number;
   hasFigure: boolean;
   fromAnswers: boolean;
+  profile: ProblemProfile | null;
 }
 
 export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'library') => void }) {
@@ -68,6 +70,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
           difficulty: c.difficulty,
           hasFigure: c.hasFigure,
           fromAnswers: c.solutionFromAnswers,
+          profile: c.profile,
         })),
       );
     } catch (e) {
@@ -86,7 +89,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
     try {
       const r = await window.api.commitImport(
         book,
-        chosen.map((c) => ({ book, number: c.number, statement: c.statement, solution: c.solution.trim() || null, techniques: [c.technique], difficulty: c.difficulty })),
+        chosen.map((c) => ({ book, number: c.number, statement: c.statement, solution: c.solution.trim() || null, techniques: [c.technique], difficulty: c.difficulty, profile: c.profile })),
       );
       setDone(`Added ${r.added} problems${r.skipped ? `, skipped ${r.skipped} already in the library` : ''}.`);
       setPreview(null);
@@ -147,6 +150,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
                 </label>
                 {r.hasFigure && <span className="pill">needs figure</span>}
                 {r.solution ? <span className="pill">{r.fromAnswers ? 'solution from answers' : 'has solution'}</span> : <span className="pill">no solution</span>}
+                {r.profile && <span className="pill">profile {r.profile.difficulty}/100 · {r.profile.confidence}</span>}
                 <span className="grow" />
                 <select style={{ width: 'auto' }} value={r.technique} onChange={(e) => patch(i, { technique: e.target.value })}>
                   {TECHNIQUES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}

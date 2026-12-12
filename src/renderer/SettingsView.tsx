@@ -30,7 +30,7 @@ export function SettingsView({ settings, onSaved }: { settings: Settings | null;
   return (
     <>
       <h1>Settings</h1>
-      <p className="sub">The key is optional. Scheduling, spaced repetition, offline hints and self-grading work without it. A key enables Socratic chat, PDF extraction and automated proof judging. Everything is stored on this computer; the key is only sent to Anthropic.</p>
+      <p className="sub">The key is optional. Scheduling, spaced repetition, offline hints and self-grading work without it. A key enables Socratic chat, PDF extraction and automated proof judging. Updates are checked automatically against GitHub Releases and downloaded updates install when you quit. Everything is stored on this computer; the key is only sent to Anthropic.</p>
       <div className="card">
         <label>Anthropic API key {settings?.apiKeySet && <span className="pill">set</span>}</label>
         <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={settings?.apiKeySet ? 'Leave blank to keep the current key' : 'sk-ant-…'} />

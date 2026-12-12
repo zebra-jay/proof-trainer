@@ -44,7 +44,7 @@ describe('knowledge graph', () => {
   it('frontier starts at the foundations and advances with demonstrated skill', () => {
     expect(learningFrontier(g, new Set())).toEqual(['sets']);
     const f = learningFrontier(g, new Set(['sets']));
-    expect(f).toEqual(expect.arrayContaining(['functions', 'relations', 'induction']));
+    expect(f).toEqual(expect.arrayContaining(['functions', 'relations', 'number_systems', 'combinatorics']));
     expect(f).not.toContain('lagrange');
   });
 

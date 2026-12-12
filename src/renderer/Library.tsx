@@ -28,7 +28,7 @@ export function Library({ onChange }: { onChange: () => void }) {
 
   async function addSubject() {
     try {
-      const labels = techniqueNames.split(/\\r?\\n/).map((value) => value.trim()).filter(Boolean);
+      const labels = techniqueNames.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
       const created = await window.api.addSubject(subjectName, labels);
       setSubjects(await window.api.listSubjects());
       setSubjectId(created.id);
@@ -103,7 +103,15 @@ export function Library({ onChange }: { onChange: () => void }) {
         <div style={{ marginTop: 12 }}><button className="btn" onClick={add}>Add problem</button></div>
       </div>
 
-      <div className="card">\n        <h2>Subjects and techniques</h2>\n        <p className="sub">Add a custom subject and list one technique per line. Existing problems and built-in curricula are left unchanged.</p>\n        <label>Subject name</label>\n        <input value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="e.g. Topology" />\n        <label>Techniques (one per line)</label>\n        <textarea value={techniqueNames} onChange={(e) => setTechniqueNames(e.target.value)} placeholder={"Open and closed sets\nCompactness\nConnectedness"} />\n        <button className="btn" disabled={!subjectName.trim() || !techniqueNames.trim()} onClick={addSubject}>Add subject</button>\n      </div>
+      <div className="card">
+        <h2>Subjects and techniques</h2>
+        <p className="sub">Add a custom subject and list one technique per line. Existing problems and built-in curricula are left unchanged.</p>
+        <label>Subject name</label>
+        <input value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="e.g. Topology" />
+        <label>Techniques (one per line)</label>
+        <textarea value={techniqueNames} onChange={(e) => setTechniqueNames(e.target.value)} placeholder={"Open and closed sets\nCompactness\nConnectedness"} />
+        <button className="btn" disabled={!subjectName.trim() || !techniqueNames.trim()} onClick={addSubject}>Add subject</button>
+      </div>
       <h2>{items.length} problems</h2>
       {items.length === 0 ? (
         <div className="empty">Nothing here yet.</div>

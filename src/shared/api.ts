@@ -79,6 +79,7 @@ export interface PickedPdf {
 
 export interface ImportRequest {
   book: string;
+  subjectId?: string;
   from: number;
   to: number;
   answersFrom?: number;

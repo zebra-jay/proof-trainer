@@ -88,7 +88,7 @@ export class Trainer {
     const st = this.store.getState(p.id);
     return {
       id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
-      trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null,
+      trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null, profile: p.profile ?? null,
     };
   }
   async listProblems(): Promise<ProblemSummary[]> {
@@ -104,7 +104,7 @@ export class Trainer {
     const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
     const p: Problem = {
       id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
-      difficulty: Math.min(5, Math.max(1, Math.round(np.difficulty))), createdAt: this.now().toISOString(),
+      difficulty: Math.min(5, Math.max(1, Math.round(np.difficulty))), createdAt: this.now().toISOString(), profile: np.profile ?? null,
     };
     this.store.insertProblem(p);
     return this.summarize(p);
@@ -148,7 +148,7 @@ export class Trainer {
       const solution = it.solution && it.solution.trim() ? it.solution.trim() : null;
       toAdd.push({
         id: randomUUID(), book: b, number, statement, solution, trust: solution ? 'book' : 'none', techniques: it.techniques,
-        difficulty: Math.min(5, Math.max(1, Math.round(it.difficulty))), createdAt: this.now().toISOString(),
+        difficulty: Math.min(5, Math.max(1, Math.round(it.difficulty))), createdAt: this.now().toISOString(), profile: it.profile ?? null,
       });
     }
     this.store.db.transaction(() => toAdd.forEach((p) => this.store.insertProblem(p)))();

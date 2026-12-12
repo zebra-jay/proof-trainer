@@ -1,4 +1,5 @@
 import { TECHNIQUES } from '../shared/techniques';
+import type { ProblemProfile } from '../shared/types';
 
 export const MAX_PAGES_PER_IMPORT = 25;
 export const MAX_PROBLEMS_PER_IMPORT = 40;
@@ -12,6 +13,7 @@ export interface Candidate {
   hasFigure: boolean;
   /** True when the solution came from the answers pages and not from the problem pages. */
   solutionFromAnswers: boolean;
+  profile?: ProblemProfile | null;
 }
 
 export interface PageRange {
@@ -126,6 +128,7 @@ export function parseProblems(text: string): Parsed<ParsedProblems> {
       difficulty: Number.isFinite(d) ? Math.min(5, Math.max(1, d)) : 2,
       hasFigure: p.has_figure === true,
       solutionFromAnswers: false,
+      profile: null,
     });
   }
   return { ok: true, value: { candidates, dropped } };

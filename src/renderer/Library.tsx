@@ -86,10 +86,12 @@ export function Library({ onChange }: { onChange: () => void }) {
               <strong className="grow">{p.book} {p.number}</strong>
               <span className="pill">difficulty {p.difficulty}</span>
               <span className="pill">{p.hasSolution ? 'has solution' : 'no solution'}</span>
+              {p.profile && <span className="pill">global difficulty {p.profile.difficulty}/100</span>}
               {p.attempts > 0 && <span className="pill">{p.attempts} attempts · last {p.lastOutcome}</span>}
               <button className="btn ghost small" onClick={() => remove(p.id)}>Delete</button>
             </div>
             <div className="statement"><MathText text={p.statement} /></div>
+            {p.profile && <div className="sub">{p.profile.argumentTypes.join(', ')} · {p.profile.solutionSteps === null ? 'no reference step count' : p.profile.solutionSteps + ' solution steps'} · {p.profile.confidence} confidence</div>}
             <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{techniqueLabel(t)}</span>)}</div>
           </div>
         ))

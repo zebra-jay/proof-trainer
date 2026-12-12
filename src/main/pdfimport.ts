@@ -5,6 +5,7 @@ import {
   type PageRange,
 } from '../core/importer';
 import type { LlmFn } from './llm';
+import { PROFILE_BATCH_SYSTEM, parseProfileBatch } from '../core/profile';
 
 export interface ImporterDeps {
   llm: LlmFn;
@@ -120,6 +121,21 @@ export class PdfImporter {
       } catch (e) {
         warnings.push(`The answers could not be read (${(e as Error).message}). Problems were imported without them.`);
       }
+    }
+
+    try {
+      const profileReply = await this.deps.llm({
+        system: PROFILE_BATCH_SYSTEM,
+        messages: [{ role: 'user', content: JSON.stringify(candidates.map((c) => ({
+          number: c.number, statement: c.statement, referenceSolution: c.solution,
+        }))) }],
+        maxTokens: 14000,
+      });
+      candidates = parseProfileBatch(profileReply, candidates);
+      const profiled = candidates.filter((c) => c.profile).length;
+      if (profiled < candidates.length) warnings.push(`Profiles were produced for ${profiled} of ${candidates.length} exercises. Unprofiled items remain usable, but their cross-book difficulty is unknown.`);
+    } catch (e) {
+      warnings.push(`Automatic profiling failed (${(e as Error).message}). The exercises can still be imported with their original section-local difficulty estimates.`);
     }
 
     const { fresh, duplicates } = splitDuplicates(candidates, this.deps.existingNumbers(book));

@@ -1,5 +1,5 @@
 import type { Candidate } from '../core/importer';
-import type { ChatMessage, ErrorType, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem, SkillState, Trust, Verdict } from './types';
+import type { ChatMessage, ErrorType, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem, ProblemProfile, SkillState, Trust, Verdict } from './types';
 
 export interface Settings {
   apiKeySet: boolean;
@@ -26,6 +26,7 @@ export interface ProblemSummary {
   hasSolution: boolean;
   attempts: number;
   lastOutcome: Outcome | null;
+  profile: ProblemProfile | null;
 }
 
 export interface UpcomingItem {

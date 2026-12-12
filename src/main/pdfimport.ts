@@ -83,6 +83,7 @@ export class PdfImporter {
     if (!this.deps.hasApiKey()) throw new Error('Import needs the API key. Add one in Settings.');
     const book = req.book.trim();
     if (!book) throw new Error('Enter the book name.');
+    const section = req.section?.trim() || 'Imported section';
     const problemsRange: PageRange = { from: req.from, to: req.to };
     const pe = validateRange(problemsRange, this.picked.pages, 'Problem pages');
     if (pe) throw new Error(pe);
@@ -148,6 +149,6 @@ export class PdfImporter {
     if (withoutSolution) warnings.push(`${withoutSolution} have no solution, so they can only be self-graded.`);
     const figures = fresh.filter((c) => c.hasFigure).length;
     if (figures) warnings.push(`${figures} depend on a figure that was not transcribed. Check or remove them.`);
-    return { book, candidates: fresh, warnings, matchedAnswers: matched, skippedDuplicates: duplicates.length };
+    return { book, section, candidates: fresh, warnings, matchedAnswers: matched, skippedDuplicates: duplicates.length };
   }
 }

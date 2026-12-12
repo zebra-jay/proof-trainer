@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { AttemptView, FinishResult } from '../shared/api';
 import type { ErrorType, Outcome } from '../shared/types';
 import type { Technique } from '../shared/techniques';
-import { techniqueLabelFor } from '../shared/subjects';
+
 import { ERROR_LABELS } from '../core/grading';
 import { HINT_NAMES } from '../core/session';
 import { MathText } from './Math';
@@ -251,7 +251,7 @@ function Result({ result, onNext, onExit }: { result: FinishResult; onNext: () =
       <h1>{result.outcome ? `Outcome: ${result.outcome}` : 'Worked example done'}</h1>
       {result.errorType && <p>Mistake type: {ERROR_LABELS[result.errorType]}. {result.nextAction}</p>}
       {result.skillChange && (
-        <p>{techniqueLabelFor(result.skillChange.technique)} moved from level {result.skillChange.from} to {result.skillChange.to}.</p>
+        <p>{result.skillChange.label} moved from level {result.skillChange.from} to {result.skillChange.to}.</p>
       )}
       {result.calibration === 'overconfident' && <p className="note">You graded yourself higher than the result.</p>}
       {result.calibration === 'underconfident' && <p className="sub">You graded yourself lower than the result.</p>}

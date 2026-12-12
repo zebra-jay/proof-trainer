@@ -70,6 +70,57 @@ describe('custom subjects', () => {
   });
 });
 
+describe('offline-first practice', () => {
+  it('provides progressive metadata-based hints without calling the model', async () => {
+    const h = setup({ hasKey: false });
+    await h.trainer.addProblem(np('offline-1', {
+      profile: {
+        difficulty: 22, solutionSteps: 3, solutionWords: 40, argumentTypes: ['induction'],
+        theorems: ['Principle of mathematical induction'], skills: ['Choose an induction variable'],
+        prerequisites: ['Natural numbers'], confidence: 'high', rationale: 'A standard induction proof.',
+      },
+    }));
+    const attempt = (await h.trainer.startAttempt())!;
+    expect(attempt.tutorOnline).toBe(false);
+    await h.trainer.submitPlan(attempt.id, 'subgroup_test', 'Use the definition');
+    await h.trainer.requestHint(attempt.id);
+    expect(h.calls).toHaveLength(0);
+    expect((await h.trainer.startAttempt())?.messages.some((message) => message.content.includes('Principle of mathematical induction'))).toBe(true);
+    await h.trainer.requestHint(attempt.id);
+    await h.trainer.requestHint(attempt.id);
+    const latest = await h.trainer.startAttempt();
+    expect(latest?.hintLevel).toBe(3);
+    expect(latest?.messages.some((message) => message.content.includes('base case'))).toBe(true);
+  });
+});
+
+describe('offline problem-pack import', () => {
+  const rawPack = () => JSON.stringify({
+    format: 'proof-trainer-problems', version: 1, book: 'Linear Algebra Done Right',
+    subjectId: 'linear_algebra', section: '1.A Vector spaces',
+    problems: [{
+      number: '1.A.1', statement: 'Prove the additive identity is unique.',
+      solution: 'Suppose 0 and 0-prime are both identities. Then 0 = 0 + 0-prime = 0-prime.',
+      techniques: ['la_vector_spaces'],
+      profile: {
+        difficulty: 18, solutionSteps: 2, solutionWords: 20, argumentTypes: ['direct'],
+        theorems: ['Uniqueness of the additive identity'], skills: ['Apply vector-space axioms'],
+        prerequisites: ['Field operations'], confidence: 'high', rationale: 'A short axiom check.',
+      },
+    }],
+  });
+  it('previews and imports the profile as a single slice without an API key', async () => {
+    const { trainer, calls } = setup({ hasKey: false });
+    const preview = await trainer.previewProblemJson(rawPack());
+    expect(preview.subjectLabel).toBe('Linear algebra');
+    expect(preview.problems[0].profile?.difficulty).toBe(18);
+    const result = await trainer.commitProblemJson(rawPack());
+    expect(result).toMatchObject({ added: 1, skipped: 0, sliceStatus: 'active' });
+    expect((await trainer.listProblems())[0].profile?.theorems).toContain('Uniqueness of the additive identity');
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('library', () => {
   it('validates problems and infers trust from the presence of a solution', async () => {
     const { trainer } = setup();

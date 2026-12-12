@@ -98,6 +98,19 @@ describe('scheduler', () => {
     const techs = q.map((i) => problems.find((p) => p.id === i.problemId)!.techniques[0]);
     expect(new Set(techs).size).toBeGreaterThan(1);
   });
+  it('uses a deterministic Fisher-Yates shuffle for technique order', () => {
+    const problems = [prob('a1', 'A', 1), prob('b1', 'B', 1), prob('c1', 'C', 1)];
+    const q = buildQueue({
+      problems,
+      states: new Map(),
+      skills: new Map(),
+      now: NOW,
+      budgetMinutes: 60,
+      rng: () => 0,
+    });
+    const techniques = q.map((item) => problems.find((p) => p.id === item.problemId)!.techniques[0]);
+    expect(techniques).toEqual(['B', 'C', 'A']);
+  });
   it('never serves more than the new-problem cap and never more than the slots', () => {
     const problems = Array.from({ length: 12 }, (_, i) => prob(`p${i}`, i % 2 ? 'A' : 'B', 1));
     const q = buildQueue({ problems, states: new Map(), skills: new Map(), now: NOW, budgetMinutes: 240, maxNew: 3, rng: () => 0.5 });

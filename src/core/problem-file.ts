@@ -52,9 +52,23 @@ export function parseProblemFile(raw: string, subjects: SubjectDefinition[]): Pa
       throw new Error(`Problem ${number}: techniques must be IDs belonging to ${subject.label}.`);
     }
     if (new Set(item.techniques).size !== item.techniques.length) throw new Error(`Problem ${number}: duplicate technique IDs.`);
-    const solution = item.solution === null || item.solution === undefined ? null : text(item.solution, 50000);
-    if (item.solution !== null && item.solution !== undefined && !solution) throw new Error(`Problem ${number}: solution must be text or null.`);
-    const profile = parseProblemProfile(item.profile);
+    if (!Object.prototype.hasOwnProperty.call(item, 'solution')) throw new Error(`Problem ${number}: solution must be present as text or null.`);
+    const solution = item.solution === null ? null : text(item.solution, 50000);
+    if (item.solution !== null && !solution) throw new Error(`Problem ${number}: solution must be text or null.`);
+    const rawProfile = item.profile;
+    if (!rawProfile || typeof rawProfile !== 'object' || Array.isArray(rawProfile)) throw new Error(`Problem ${number}: profile is missing or invalid.`);
+    const profileFields = rawProfile as Record<string, unknown>;
+    const requiredProfileFields = ['difficulty', 'solutionSteps', 'solutionWords', 'argumentTypes', 'theorems', 'skills', 'prerequisites', 'confidence', 'rationale'];
+    if (requiredProfileFields.some((field) => !Object.prototype.hasOwnProperty.call(profileFields, field)) ||
+        !Number.isInteger(profileFields.difficulty) || (profileFields.difficulty as number) < 0 || (profileFields.difficulty as number) > 100 ||
+        (profileFields.solutionSteps !== null && (!Number.isInteger(profileFields.solutionSteps) || (profileFields.solutionSteps as number) < 0 || (profileFields.solutionSteps as number) > 10000)) ||
+        (profileFields.solutionWords !== null && (!Number.isInteger(profileFields.solutionWords) || (profileFields.solutionWords as number) < 0 || (profileFields.solutionWords as number) > 10000)) ||
+        !Array.isArray(profileFields.argumentTypes) || !Array.isArray(profileFields.theorems) || !Array.isArray(profileFields.skills) ||
+        !Array.isArray(profileFields.prerequisites) || !['high', 'medium', 'low'].includes(profileFields.confidence as string) ||
+        typeof profileFields.rationale !== 'string') {
+      throw new Error(`Problem ${number}: profile is missing or invalid.`);
+    }
+    const profile = parseProblemProfile(rawProfile);
     if (!profile) throw new Error(`Problem ${number}: profile is missing or invalid.`);
     return {
       book, number, statement, solution, techniques: item.techniques as string[],

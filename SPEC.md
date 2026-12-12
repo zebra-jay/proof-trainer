@@ -72,14 +72,38 @@ built from that data.
 
 - **Daily budget**: user-set minutes (default 60). A session ends when the
   budget is met or the due queue is empty. Hard stop; the app says so.
+- **Dose is difficulty, not problem count.** Target is roughly 60-80%
+  no-hint success per technique. Below 50% the ladder level drops; above 85%
+  it rises.
+- **Session shape (60 min default)**: about 10 min review of due recall items
+  (definitions, theorems); then 2-3 interleaved proof problems with at most
+  one stretch problem one ladder level up; then a short re-attempt of an
+  earlier miss. At most 3 problems new to the user per session.
+- **Stuck cap**: after about 15-20 minutes without progress (configurable),
+  the app escalates the hint level. Two misses in a row with the same error
+  type end the core block and switch the session to worked-example mode.
+- **Reviews serve siblings**: a review of a problem serves a different
+  problem tagged with the same technique when one exists. The exact problem
+  returns only after a long interval, so the user trains the skill instead of
+  memorizing one proof.
+- **Unlock rule for new techniques**: a technique unlocks only after the
+  current ones have two cold hits on different days at ladder level 3 or
+  above.
+- **Weekly cold test**: a mixed set drawn from the past week, no hints,
+  graded like any other attempt. It is the main measure of progress and it
+  feeds the ladder and calibration.
 - **Queue order**: due reviews first, then ladder-level problems for active
   techniques, then at most a small amount of new material.
 - **Slice cap**: default 3 active slices across all subjects. A new slice
   unlocks only when an active slice's techniques pass a stability threshold.
   The user cannot override the cap in v1.
 - **Ladder**: per technique, level rises after clean hits, drops after misses
-  or hint level 3+. Starting difficulty comes from book order and
-  starred/hard markers; later it is corrected by measured attempts.
+  or hint level 3+, within the success band above. Starting difficulty is a
+  score from the book's tier, the problem's position in its section,
+  starred/hard markers, and the length of its reference solution (a proxy
+  for steps and techniques needed). Measured attempts override the starting
+  score over time. This is how problems from different books (basic to
+  Dixon-level) land on one scale.
 - **Interleaving**: after a technique has been introduced, problems from
   different techniques are mixed within a session.
 - **Fading**: a new technique starts with a worked example, then a
@@ -96,10 +120,37 @@ built from that data.
    step, level 3 outline, level 4 full solution. Each level is requested by
    the user and logged. The tutor may not exceed the current level.
 4. User writes the full solution.
-5. Tutor judges it against the reference solution and must cite the specific
-   step where it breaks, or state that it holds. The user can dispute; a
-   dispute is stored and shown at the next review.
-6. User confirms outcome (miss / partial / hit). Mastery and FSRS update.
+5. Tutor judges it against the reference solution (see Grading) and must
+   cite the specific step where it breaks, or state that it holds. The user
+   can dispute; a dispute is stored and shown at the next review.
+6. User grades themselves before seeing the verdict; both are stored.
+   Outcome (miss / partial / hit) is set by the rules in Grading. Mastery
+   and FSRS update.
+
+## Grading
+
+Grading measures independence, not just right or wrong.
+
+- **Hit**: correct, no hint.
+- **Partial**: correct after a level-1 hint.
+- **Miss (for scheduling)**: needed a level-2 hint or more, or saw the
+  solution. The problem becomes a worked example and returns in 1-2 days.
+- **Step check**: the tutor labels each step of the user's proof valid,
+  unjustified, or wrong. A hit requires no wrong step and no unjustified step
+  the proof depends on.
+- **Error type** (required on every non-hit): wrong technique; right
+  technique with an execution gap; forgotten definition or theorem; notation
+  or computation slip. The type drives what is scheduled next:
+  - wrong technique: more interleaved technique-selection items;
+  - execution gap: same technique at the same ladder level;
+  - forgotten fact: cheap recall items for that definition or theorem;
+  - slip: noted, no penalty.
+- **Reference trust levels**: book solution = high; two independent
+  tutor-written references that agree = medium; disagreement = held out of
+  the queue. At low trust the tutor does not issue a verdict; it asks the
+  user where they think the proof fails or holds.
+- **Time** is a soft signal, compared only against the user's own history for
+  that technique and level.
 
 ## Calibration
 
@@ -123,10 +174,20 @@ built from that data.
 
 ## Book plan (abstract algebra)
 
-- Start with a book that has answers to many exercises (to be chosen from
-  what the user supplies), for the basics ladder.
-- Add Dummit & Foote later as the hard-problem layer, with tutor-generated
-  reference solutions flagged by confidence.
+Books supplied by the user and the role each plays (to be confirmed per book
+at import time by checking for answers):
+
+- Schaum's Outline of Abstract Algebra: worked examples for fading, basics
+  ladder.
+- Carter, Visual Group Theory: intuition layer for early group theory.
+- Artin, Algebra: main exercise bank.
+- Dummit & Foote: largest exercise bank; no solutions found in the text, so
+  references are tutor-generated and confidence-flagged.
+- Dixon, Problems in Group Theory: hard layer. Problems come with solutions
+  and are mostly drawn from research papers; used after the basics ladder.
+- Rotman, An Introduction to the Theory of Groups: not yet inspected.
+- Zhang, Linear Algebra: Challenging Problems: shelved by the user; not
+  imported unless they ask.
 
 ## Settings
 

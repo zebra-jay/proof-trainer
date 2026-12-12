@@ -20,12 +20,14 @@ export interface TutorContext {
   mode: ItemMode;
   plan: { technique: string; text: string } | null;
   learnerSummary: string;
+  subjectLabel?: string;
+  techniqueLabel?: (id: string) => string;
 }
 
 export function buildTutorSystem(ctx: TutorContext): string {
   const { problem, hintLevel, mode, plan } = ctx;
   const lines: string[] = [
-    `You are a Socratic tutor for proof-based ${subjectForTechnique(problem.techniques[0] ?? '')?.label ?? 'mathematics'}. The student does the work; you ask questions that move them forward.`,
+    `You are a Socratic tutor for proof-based ${ctx.subjectLabel ?? subjectForTechnique(problem.techniques[0] ?? '')?.label ?? 'mathematics'}. The student does the work; you ask questions that move them forward.`,
     '',
     'Rules:',
     '- Never reveal the solution, a key step, or the technique beyond what the unlocked hint level allows.',
@@ -54,7 +56,7 @@ export function buildTutorSystem(ctx: TutorContext): string {
     lines.push('There is no reference solution for this problem. Do not claim to know the full answer; ask questions and reason with the student.', '');
   }
   if (plan) {
-    lines.push(`Student's chosen technique: ${techniqueLabelFor(plan.technique)}.`, `Student's plan: ${plan.text}`, '');
+    lines.push(`Student's chosen technique: ${ctx.techniqueLabel?.(plan.technique) ?? techniqueLabelFor(plan.technique)}.`, `Student's plan: ${plan.text}`, '');
   }
   if (ctx.learnerSummary) lines.push('About this student:', ctx.learnerSummary);
   return lines.join('\n');
@@ -156,7 +158,7 @@ export function canIssueVerdict(v: Verdict, trust: Trust): boolean {
   return trust !== 'none' && v.confidence !== 'low';
 }
 
-export function learnerSummary(skills: SkillState[], recent: Array<{ technique: string; outcome: Outcome; errorType: ErrorType | null }>): string {
+export function learnerSummary(skills: SkillState[], recent: Array<{ technique: string; outcome: Outcome; errorType: ErrorType | null }>, label: (id: string) => string = techniqueLabelFor): string {
   const lines: string[] = [];
   for (const s of skills) {
     const tail = s.recent.length ? ` (recent: ${s.recent.join(', ')})` : '';

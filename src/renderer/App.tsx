@@ -5,8 +5,9 @@ import { Library } from './Library';
 import { Import } from './Import';
 import { SettingsView } from './SettingsView';
 import { Session } from './Session';
+import { Slices } from './Slices';
 
-type Tab = 'today' | 'library' | 'import' | 'settings';
+type Tab = 'today' | 'library' | 'import' | 'slices' | 'settings';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
@@ -50,7 +51,7 @@ export function App() {
     <div className="app">
       <div className="nav">
         <span className="brand">Proof Trainer</span>
-        {(['today', 'library', 'import', 'settings'] as Tab[]).map((t) => (
+        {(['today', 'library', 'import', 'slices', 'settings'] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -62,6 +63,7 @@ export function App() {
           {tab === 'today' && <Today today={today} settings={settings} onStart={() => setSession(true)} goTo={setTab} />}
           {tab === 'library' && <Library onChange={refresh} />}
           {tab === 'import' && <Import onChange={refresh} goTo={setTab} />}
+          {tab === 'slices' && <Slices onChange={refresh} />}
           {tab === 'settings' && <SettingsView settings={settings} onSaved={refresh} />}
         </div>
       </div>

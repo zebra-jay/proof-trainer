@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemSummary, Settings, SettingsPatch, TodayInfo, UpcomingItem,
+  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
 } from '../shared/api';
 import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
+import { activateSlice as activateMaterialSlice, retireSlice as retireMaterialSlice, MAX_ACTIVE_SLICES } from '../core/materials';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
 import { applyOutcome, newSkill } from '../core/ladder';
 import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
@@ -116,6 +117,68 @@ export class Trainer {
     return this.getSettings();
   }
 
+  private createSlice(subjectId: string, book: string, section: string): { id: string; status: 'active' | 'queued' } {
+    const status = this.store.activeSliceCount() < MAX_ACTIVE_SLICES ? 'active' : 'queued';
+    const slice = { id: randomUUID(), subjectId, book, section, status, createdAt: this.now().toISOString() as string };
+    this.store.createSlice(slice);
+    return { id: slice.id, status };
+  }
+  private manualSlice(subjectId: string, book: string): { id: string; status: 'active' | 'queued' | 'stable' | 'retired' } {
+    const existing = this.store.findSlice(subjectId, book, 'Manual entries');
+    if (existing && (existing.status === 'active' || existing.status === 'queued')) return { id: existing.id, status: existing.status };
+    return this.createSlice(subjectId, book, 'Manual entries');
+  }
+  private activateNextQueuedSlice(): void {
+    while (this.store.activeSliceCount() < MAX_ACTIVE_SLICES) {
+      const next = this.store.listSlices().find((slice) => slice.status === 'queued');
+      if (!next) return;
+      const transition = activateMaterialSlice(this.store.listSlices(), next.id);
+      if (!transition.ok) return;
+      this.store.setSliceStatus(next.id, 'active');
+    }
+  }
+  private updateSliceProgress(problemId: string): void {
+    const problem = this.store.getProblem(problemId);
+    const slice = problem?.sliceId ? this.store.getSlice(problem.sliceId) : null;
+    if (!slice || slice.status !== 'active') return;
+    const problems = this.store.problemsInSlice(slice.id);
+    if (problems.length === 0) return;
+    const latest = problems.map((item) => this.store.lastFinishedAttemptForProblem(item.id));
+    if (latest.some((attempt) => attempt === null)) return;
+    const cleanHits = latest.filter((attempt) => attempt?.outcome === 'hit' && attempt.hintLevel === 0).length;
+    if (cleanHits >= Math.ceil(problems.length * 0.8)) {
+      this.store.setSliceStatus(slice.id, 'stable');
+      this.activateNextQueuedSlice();
+    }
+  }
+  private sliceSummary(slice: ReturnType<Store['listSlices']>[number]): SliceSummary {
+    const problems = this.store.problemsInSlice(slice.id);
+    const latest = problems.map((problem) => this.store.lastFinishedAttemptForProblem(problem.id)).filter((attempt) => attempt !== null);
+    return {
+      id: slice.id, subjectId: slice.subjectId,
+      subjectLabel: this.subjects().find((subject) => subject.id === slice.subjectId)?.label ?? slice.subjectId,
+      book: slice.book, section: slice.section, status: slice.status,
+      problemCount: problems.length, attemptedCount: latest.length,
+      cleanHitCount: latest.filter((attempt) => attempt.outcome === 'hit' && attempt.hintLevel === 0).length,
+    };
+  }
+  async listSlices(): Promise<SliceSummary[]> {
+    return this.store.listSlices().map((slice) => this.sliceSummary(slice));
+  }
+  async activateSlice(id: string): Promise<SliceSummary[]> {
+    const transition = activateMaterialSlice(this.store.listSlices(), id);
+    if (!transition.ok) throw new Error(transition.reason);
+    this.store.setSliceStatus(id, 'active');
+    return this.listSlices();
+  }
+  async retireSlice(id: string): Promise<SliceSummary[]> {
+    const transition = retireMaterialSlice(this.store.listSlices(), id);
+    if (!transition.ok) throw new Error(transition.reason);
+    this.store.setSliceStatus(id, 'retired');
+    this.activateNextQueuedSlice();
+    return this.listSlices();
+  }
+
   // ---- library ----
   private summarize(p: Problem): ProblemSummary {
     const st = this.store.getState(p.id);
@@ -123,6 +186,7 @@ export class Trainer {
       id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
       trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null, profile: p.profile ?? null,
       subjectId: this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
+      sliceId: p.sliceId ?? null, sliceStatus: p.sliceId ? this.store.getSlice(p.sliceId)?.status ?? null : null,
     };
   }
   async listProblems(): Promise<ProblemSummary[]> {
@@ -136,9 +200,11 @@ export class Trainer {
     const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
     if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t)) || !this.techniquesShareSubject(np.techniques)) throw new Error('Pick techniques from one subject only.');
     const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
+    const subjectId = this.subjectForTechnique(np.techniques[0])!.id;
+    const slice = this.manualSlice(subjectId, book);
     const p: Problem = {
       id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
-      difficulty: Math.min(5, Math.max(1, Math.round(np.difficulty))), createdAt: this.now().toISOString(), profile: np.profile ?? null,
+      difficulty: Math.min(5, Math.max(1, Math.round(np.difficulty))), createdAt: this.now().toISOString(), profile: np.profile ?? null, sliceId: slice.id,
     };
     this.store.insertProblem(p);
     return this.summarize(p);
@@ -159,7 +225,7 @@ export class Trainer {
     return this.importer().preview(req);
   }
   /** Add reviewed problems in one transaction. Problems whose number is already in the book are skipped. */
-  async commitImport(book: string, items: NewProblem[]): Promise<ImportCommitResult> {
+  async commitImport(book: string, items: NewProblem[], section = 'Imported section'): Promise<ImportCommitResult> {
     const b = book.trim();
     if (!b) throw new Error('Book name is required.');
     if (items.length === 0) throw new Error('Nothing selected to add.');
@@ -167,6 +233,8 @@ export class Trainer {
     const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
     const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
     const toAdd: Problem[] = [];
+    const firstSubjectId = this.subjectForTechnique(items[0]?.techniques[0] ?? '')?.id;
+    if (!firstSubjectId || items.some((item) => this.subjectForTechnique(item.techniques[0] ?? '')?.id !== firstSubjectId)) throw new Error('An import must contain problems from one subject.');
     let skipped = 0;
     for (const it of items) {
       const number = it.number.trim();
@@ -185,8 +253,11 @@ export class Trainer {
         difficulty: Math.min(5, Math.max(1, Math.round(it.difficulty))), createdAt: this.now().toISOString(), profile: it.profile ?? null,
       });
     }
+    if (toAdd.length === 0) return { added: 0, skipped, sliceId: null, sliceStatus: null };
+    const slice = this.createSlice(firstSubjectId, b, section.trim() || 'Imported section');
+    for (const problem of toAdd) problem.sliceId = slice.id;
     this.store.db.transaction(() => toAdd.forEach((p) => this.store.insertProblem(p)))();
-    return { added: toAdd.length, skipped };
+    return { added: toAdd.length, skipped, sliceId: slice.id, sliceStatus: slice.status };
   }
 
   // ---- today's session ----
@@ -201,7 +272,8 @@ export class Trainer {
     const existing = this.store.getSession(date);
     // Until the first attempt starts, the queue is rebuilt so newly added problems show up. The seed keeps it stable.
     if (existing && attempts.length > 0) return { date, ...existing };
-    const problems = this.store.allProblems();
+    const activeSliceIds = new Set(this.store.listSlices().filter((slice) => slice.status === 'active').map((slice) => slice.id));
+    const problems = this.store.allProblems().filter((problem) => !!problem.sliceId && activeSliceIds.has(problem.sliceId));
     const queue = buildQueue({
       problems, states: this.store.allStates(), skills: this.store.allSkills(), now, budgetMinutes: await this.budget(),
       rng: seeded(`${date}:${problems.length}`), attemptedToday: new Set(),
@@ -212,7 +284,8 @@ export class Trainer {
 
   private remaining(queue: QueueItem[], attempts: AttemptRow[]): QueueItem[] {
     const done = new Set(attempts.filter((a) => a.phase === 'done').map(itemKey));
-    return queue.filter((i) => !done.has(itemKey(i)));
+    const activeSliceIds = new Set(this.store.listSlices().filter((slice) => slice.status === 'active').map((slice) => slice.id));
+    return queue.filter((i) => !done.has(itemKey(i)) && !!this.store.getProblem(i.problemId)?.sliceId && activeSliceIds.has(this.store.getProblem(i.problemId)!.sliceId!));
   }
 
   private label(i: QueueItem): string {
@@ -483,6 +556,7 @@ export class Trainer {
     st.lastAttemptAt = now.toISOString();
     st.attempts += 1;
     this.store.putState(st);
+    this.updateSliceProgress(a.problemId);
 
     if (a.reviewOf) {
       const rs = this.store.getState(a.reviewOf);

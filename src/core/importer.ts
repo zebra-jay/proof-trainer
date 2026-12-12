@@ -1,4 +1,4 @@
-import { TECHNIQUES } from '../shared/techniques';
+import { techniquesForSubject } from '../shared/subjects';
 import type { ProblemProfile } from '../shared/types';
 
 export const MAX_PAGES_PER_IMPORT = 25;
@@ -31,7 +31,7 @@ export function validateRange(r: PageRange, pageCount: number, what: string): st
   return null;
 }
 
-const TECH_IDS = TECHNIQUES.map((t) => t.id);
+const TECH_IDS = techniquesForSubject('abstract_algebra').map((t) => t.id);
 
 export const EXTRACT_SYSTEM = `You transcribe exercises from textbook pages for a student's practice app.
 
@@ -47,6 +47,12 @@ For each exercise return:
 
 Respond with JSON only, no prose and no code fences, in exactly this shape:
 {"problems":[{"number":"1","statement":"...","techniques":["subgroup_test"],"difficulty":2,"has_figure":false,"solution":null}]}`;
+
+export function extractSystemForSubject(subjectId: string): string {
+  const ids = techniquesForSubject(subjectId).map((t) => t.id);
+  if (ids.length === 0) throw new Error('Choose a supported subject before importing.');
+  return EXTRACT_SYSTEM.replace(TECH_IDS.join(', '), ids.join(', '));
+}
 
 export const ANSWERS_SYSTEM = `You transcribe answers, hints and solutions from the back of a textbook.
 
@@ -101,10 +107,11 @@ export interface ParsedProblems {
   dropped: number;
 }
 
-export function parseProblems(text: string): Parsed<ParsedProblems> {
+export function parseProblems(text: string, subjectId = 'abstract_algebra'): Parsed<ParsedProblems> {
   const obj = parseObject(text);
   if (!obj.ok) return obj;
   if (!Array.isArray(obj.value?.problems)) return { ok: false, error: 'missing "problems" list' };
+  const validTechniqueIds = new Set(techniquesForSubject(subjectId).map((t) => t.id));
   const seen = new Set<string>();
   const candidates: Candidate[] = [];
   let dropped = 0;
@@ -117,7 +124,7 @@ export function parseProblems(text: string): Parsed<ParsedProblems> {
       continue;
     }
     seen.add(key);
-    const techs: string[] = (Array.isArray(p.techniques) ? (p.techniques as unknown[]) : []).filter((t): t is string => typeof t === 'string' && TECH_IDS.includes(t));
+    const techs: string[] = (Array.isArray(p.techniques) ? (p.techniques as unknown[]) : []).filter((t): t is string => typeof t === 'string' && validTechniqueIds.has(t));
     const solution = typeof p.solution === 'string' && p.solution.trim() ? p.solution.trim() : null;
     const d = Math.round(Number(p.difficulty));
     candidates.push({

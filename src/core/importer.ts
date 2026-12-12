@@ -13,7 +13,7 @@ export interface Candidate {
   hasFigure: boolean;
   /** True when the solution came from the answers pages and not from the problem pages. */
   solutionFromAnswers: boolean;
-  profile: ProblemProfile | null;
+  profile?: ProblemProfile | null;
 }
 
 export interface PageRange {

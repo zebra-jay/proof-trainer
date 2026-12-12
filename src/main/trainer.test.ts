@@ -336,9 +336,9 @@ describe('material slice lifecycle', () => {
 
   it('marks a slice stable after all its problems have a clean no-hint hit', async () => {
     const h = setup();
-    const committed = await h.trainer.commitImport('Linear Algebra', [np('1')], 'Vector spaces');
+    const committed = await h.trainer.commitImport('Linear Algebra', [np('1', { techniques: ['la_vector_spaces'] })], 'Vector spaces');
     const attempt = (await h.trainer.startAttempt())!;
-    await h.trainer.submitPlan(attempt.id, 'subgroup_test', 'Apply the definition');
+    await h.trainer.submitPlan(attempt.id, 'la_vector_spaces', 'Apply the definition');
     await h.trainer.submitSolution(attempt.id, 'A proof.', 'hit');
     await h.trainer.finishAttempt(attempt.id, null, false);
     const slice = (await h.trainer.listSlices()).find((item) => item.id === committed.sliceId);

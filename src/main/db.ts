@@ -94,9 +94,40 @@ export class Store {
   allProblems(): Problem[] {
     return this.db.prepare('SELECT * FROM problems ORDER BY created_at, rowid').all().map((r) => this.toProblem(r));
   }
+  /**
+   * Remove a problem and all dependent local records atomically.
+   * Session queues are persisted snapshots, so they must be cleaned too.
+   */
   deleteProblem(id: string): void {
-    this.db.prepare('DELETE FROM problems WHERE id = ?').run(id);
-    this.db.prepare('DELETE FROM problem_state WHERE problem_id = ?').run(id);
+    const remove = this.db.transaction((problemId: string) => {
+      this.db.prepare('DELETE FROM messages WHERE attempt_id IN (SELECT id FROM attempts WHERE problem_id = ?)').run(problemId);
+      this.db.prepare('DELETE FROM attempts WHERE problem_id = ?').run(problemId);
+      this.db.prepare('DELETE FROM problem_state WHERE problem_id = ?').run(problemId);
+      this.db.prepare('DELETE FROM problems WHERE id = ?').run(problemId);
+
+      const sessions = this.db.prepare('SELECT date, queue FROM sessions').all() as Array<{ date: string; queue: string }>;
+      const update = this.db.prepare('UPDATE sessions SET queue = ? WHERE date = ?');
+      for (const session of sessions) {
+        const original = JSON.parse(session.queue) as QueueItem[];
+        const queue = original
+          .filter((item) => item.problemId !== problemId)
+          .map((item) => {
+            if (item.reviewOf !== problemId) return item;
+            const { reviewOf: _reviewOf, ...withoutReviewTarget } = item;
+            return withoutReviewTarget;
+          });
+        const changed =
+          queue.length !== original.length ||
+          queue.some((item, i) => {
+            const previous = original[i];
+            return 'reviewOf' in item
+              ? item.reviewOf !== previous?.reviewOf
+              : previous?.reviewOf !== undefined;
+          });
+        if (changed) update.run(JSON.stringify(queue), session.date);
+      }
+    });
+    remove(id);
   }
 
   // problem state

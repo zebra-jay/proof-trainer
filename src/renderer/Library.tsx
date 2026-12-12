@@ -33,7 +33,7 @@ export function Library({ onChange }: { onChange: () => void }) {
   }
 
   async function remove(id: string) {
-    if (!window.confirm('Delete this problem and its schedule?')) return;
+    if (!window.confirm('Delete this problem, its schedule, and its attempt history? This cannot be undone.')) return;
     await window.api.deleteProblem(id);
     await load();
     onChange();

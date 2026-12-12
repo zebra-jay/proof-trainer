@@ -5,6 +5,7 @@ import {
   type PageRange,
 } from '../core/importer';
 import type { LlmFn } from './llm';
+import type { Technique } from '../shared/techniques';
 import { PROFILE_BATCH_SYSTEM, parseProfileBatch } from '../core/profile';
 
 export interface ImporterDeps {
@@ -14,6 +15,7 @@ export interface ImporterDeps {
   choosePdf: () => Promise<string | null>;
   readFile: (path: string) => Promise<Uint8Array>;
   existingNumbers: (book: string) => string[];
+  techniquesForSubject?: (subjectId: string) => Technique[];
 }
 
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
@@ -95,8 +97,9 @@ export class PdfImporter {
     const warnings: string[] = [];
 
     const subjectId = req.subjectId ?? 'abstract_algebra';
-    const reply = await this.ask(extractSystemForSubject(subjectId), await slicePdf(bytes, problemsRange), 'Extract the exercises from these pages.', 16000);
-    const parsed = parseProblems(reply, subjectId);
+    const subjectTechniques = this.deps.techniquesForSubject?.(subjectId);
+    const reply = await this.ask(extractSystemForSubject(subjectId, subjectTechniques), await slicePdf(bytes, problemsRange), 'Extract the exercises from these pages.', 16000);
+    const parsed = parseProblems(reply, subjectId, subjectTechniques);
     if (!parsed.ok) throw new Error(`Could not read the extraction: ${parsed.error}. Try a smaller page range.`);
     let { candidates } = parsed.value;
     if (parsed.value.dropped > 0) warnings.push(`${parsed.value.dropped} entries were skipped (no number, no statement, or a repeated number).`);

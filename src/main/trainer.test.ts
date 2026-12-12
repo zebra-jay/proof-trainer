@@ -311,6 +311,43 @@ describe('degraded modes', () => {
   });
 });
 
+describe('material slice lifecycle', () => {
+  it('keeps only three slices active and excludes queued material from today', async () => {
+    const { trainer } = setup();
+    for (let i = 1; i <= 4; i++) {
+      await trainer.commitImport('Book ' + i, [np('1')], 'Section ' + i);
+    }
+    const slices = await trainer.listSlices();
+    expect(slices.map((slice) => slice.status)).toEqual(['active', 'active', 'active', 'queued']);
+    const today = await trainer.today();
+    expect(today.upcoming.some((item) => item.label.startsWith('Book 4'))).toBe(false);
+    await expect(trainer.activateSlice(slices[3].id)).rejects.toThrow(/At most 3/);
+  });
+
+  it('activates the oldest queued slice when an active slice is retired', async () => {
+    const { trainer } = setup();
+    for (let i = 1; i <= 4; i++) await trainer.commitImport('Book ' + i, [np('1')], 'Section ' + i);
+    const before = await trainer.listSlices();
+    const after = await trainer.retireSlice(before[0].id);
+    expect(after.find((slice) => slice.id === before[0].id)?.status).toBe('retired');
+    expect(after.find((slice) => slice.id === before[3].id)?.status).toBe('active');
+    expect(after.filter((slice) => slice.status === 'active')).toHaveLength(3);
+  });
+
+  it('marks a slice stable after all its problems have a clean no-hint hit', async () => {
+    const h = setup();
+    const committed = await h.trainer.commitImport('Linear Algebra', [np('1')], 'Vector spaces');
+    const attempt = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(attempt.id, 'subgroup_test', 'Apply the definition');
+    await h.trainer.submitSolution(attempt.id, 'A proof.', 'hit');
+    await h.trainer.finishAttempt(attempt.id, null, false);
+    const slice = (await h.trainer.listSlices()).find((item) => item.id === committed.sliceId);
+    expect(slice?.status).toBe('stable');
+    expect(slice?.attemptedCount).toBe(1);
+    expect(slice?.cleanHitCount).toBe(1);
+  });
+});
+
 describe('guards', () => {
   it('rejects out-of-order calls', async () => {
     const h = setup();

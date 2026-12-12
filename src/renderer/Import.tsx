@@ -153,7 +153,8 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
                 <p className="sub">Theorems: {problem.profile?.theorems.join('; ') || '—'}</p>
                 <p className="sub">Skills: {problem.profile?.skills.join('; ') || '—'}</p>
                 <p className="sub">Prerequisites: {problem.profile?.prerequisites.join('; ') || '—'}</p>
-                <p className="sub">Technique IDs: {problem.techniques.join(', ')}</p>
+                <p className="sub">Techniques: {subjects.find((subject) => subject.id === jsonPreview.subjectId)?.techniques.filter((technique) => problem.techniques.includes(technique.id)).map((technique) => technique.label).join('; ')}</p>
+                <p className="sub">Profile note: {problem.profile?.rationale}</p>
               </div>
             ))}
             <button className="btn" disabled={busy || !jsonText} onClick={async () => {

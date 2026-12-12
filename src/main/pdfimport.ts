@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import type { ImportPreview, ImportRequest, PickedPdf } from '../shared/api';
 import {
-  ANSWERS_SYSTEM, EXTRACT_SYSTEM, MAX_PROBLEMS_PER_IMPORT, matchAnswers, parseAnswers, parseProblems, splitDuplicates, validateRange,
+  ANSWERS_SYSTEM, extractSystemForSubject, MAX_PROBLEMS_PER_IMPORT, matchAnswers, parseAnswers, parseProblems, splitDuplicates, validateRange,
   type PageRange,
 } from '../core/importer';
 import type { LlmFn } from './llm';
@@ -94,8 +94,9 @@ export class PdfImporter {
     const bytes = await this.deps.readFile(this.picked.path);
     const warnings: string[] = [];
 
-    const reply = await this.ask(EXTRACT_SYSTEM, await slicePdf(bytes, problemsRange), 'Extract the exercises from these pages.', 16000);
-    const parsed = parseProblems(reply);
+    const subjectId = req.subjectId ?? 'abstract_algebra';
+    const reply = await this.ask(extractSystemForSubject(subjectId), await slicePdf(bytes, problemsRange), 'Extract the exercises from these pages.', 16000);
+    const parsed = parseProblems(reply, subjectId);
     if (!parsed.ok) throw new Error(`Could not read the extraction: ${parsed.error}. Try a smaller page range.`);
     let { candidates } = parsed.value;
     if (parsed.value.dropped > 0) warnings.push(`${parsed.value.dropped} entries were skipped (no number, no statement, or a repeated number).`);

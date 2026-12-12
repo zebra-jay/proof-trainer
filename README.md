@@ -2,12 +2,14 @@
 
 A local desktop Socratic tutor for proof-based math. It decides what you practice today, how much, and when to stop; you do the work. Problems come from real textbooks you add; spaced repetition (FSRS) brings them back.
 
-Status: milestones 1 and 2 (usable core and PDF import). Full design in [SPEC.md](SPEC.md).
+Status: usable core and PDF import, with structured exercise profiling and five subject curricula in progress. Full design in [SPEC.md](SPEC.md).
 
 ## What works now
 
 - Add problems by hand (statement, optional book solution, techniques, difficulty). LaTeX in `$...$`.
-- Import from a textbook PDF: pick the file, choose a page range (at most 25 pages) and optionally the answers pages, review and edit the extracted problems, then add them. Solutions are matched to problems by number. Needs the API key.
+- Import from a textbook PDF: pick a subject, file, page range (at most 25 pages) and optionally the answers pages; review extracted problems and their profiles before adding them. Solutions are matched by exercise number. Needs the API key.
+- Five subject curricula: abstract algebra, linear algebra, real analysis, game theory and discrete mathematics. Each problem's subject is determined by its primary technique; the session offers techniques from that subject only.
+- Structured exercise profiles (during import): cross-book difficulty (0–100), solution step/word counts, argument types, theorems, skills, prerequisites and confidence. These are estimates, not yet calibrated against your performance.
 - Daily queue within a time budget: due reviews first (a sibling problem of the same technique, not the same proof), then interleaved problems at your level, then at most one stretch. A hard stop when the budget is used.
 - Each problem: name the technique and commit to a plan first; Socratic tutor chat; hint ladder (concept, first step, outline, full solution) enforced by the app; stuck cap raises the hint level automatically.
 - Step-by-step grading against the book solution. Hints cap the outcome (level 1 = partial, level 2+ = miss). Self-grade is recorded before the verdict and tracked for overconfidence.
@@ -16,7 +18,7 @@ Status: milestones 1 and 2 (usable core and PDF import). Full design in [SPEC.md
 
 ## Not built yet
 
-Tutor-written reference solutions for problems with no book solution (those are self-graded only), slice cap and unlock rules, fading, weekly cold test (M3), coding quota. Without an API key the app still runs; the tutor and verdicts are offline and your self-grade stands.
+Custom user-defined subjects, prerequisite-aware scheduling, measured difficulty calibration, fully wired slice cap and unlock rules, fading, weekly cold test, tutor-written reference solutions for problems without book solutions, and coding quota. Without an API key the app still runs; the tutor and verdicts are offline and your self-grade stands.
 
 ## Install
 

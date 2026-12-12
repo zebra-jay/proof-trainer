@@ -3,7 +3,7 @@ import type {
   AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemSummary, Settings, SettingsPatch, TodayInfo, UpcomingItem,
 } from '../shared/api';
 import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
-import { TECHNIQUES, techniqueLabel } from '../shared/techniques';
+import { ALL_TECHNIQUES, subjectForTechnique, techniquesForSubject, techniqueLabelFor } from '../shared/subjects';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
 import { applyOutcome, newSkill } from '../core/ladder';
 import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
@@ -48,6 +48,11 @@ function seeded(seed: string): () => number {
 
 const itemKey = (i: { problemId: string; mode: string }): string => `${i.problemId}|${i.mode}`;
 
+function techniquesShareSubject(ids: string[]): boolean {
+  const subject = subjectForTechnique(ids[0] ?? '');
+  return !!subject && ids.every((id) => subject.techniques.some((t) => t.id === id));
+}
+
 export class Trainer {
   private store: Store;
   constructor(private deps: TrainerDeps) {
@@ -89,6 +94,7 @@ export class Trainer {
     return {
       id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
       trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null, profile: p.profile ?? null,
+      subjectId: subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
     };
   }
   async listProblems(): Promise<ProblemSummary[]> {
@@ -99,8 +105,8 @@ export class Trainer {
     const number = np.number.trim();
     const statement = np.statement.trim();
     if (!book || !number || !statement) throw new Error('Book, number and statement are required.');
-    const known = new Set(TECHNIQUES.map((t) => t.id));
-    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t))) throw new Error('Pick at least one technique from the list.');
+    const known = new Set(ALL_TECHNIQUES.map((t) => t.id));
+    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t)) || !techniquesShareSubject(np.techniques)) throw new Error('Pick techniques from one subject only.');
     const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
     const p: Problem = {
       id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
@@ -130,7 +136,7 @@ export class Trainer {
     if (!b) throw new Error('Book name is required.');
     if (items.length === 0) throw new Error('Nothing selected to add.');
     if (items.length > MAX_PROBLEMS_PER_IMPORT) throw new Error(`At most ${MAX_PROBLEMS_PER_IMPORT} problems per import.`);
-    const known = new Set(TECHNIQUES.map((t) => t.id));
+    const known = new Set(ALL_TECHNIQUES.map((t) => t.id));
     const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
     const toAdd: Problem[] = [];
     let skipped = 0;
@@ -138,7 +144,7 @@ export class Trainer {
       const number = it.number.trim();
       const statement = it.statement.trim();
       if (!number || !statement) throw new Error('Every problem needs a number and a statement.');
-      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t))) throw new Error(`Problem ${number}: pick a technique.`);
+      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t)) || !techniquesShareSubject(it.techniques)) throw new Error(`Problem ${number}: pick techniques from one subject.`);
       const key = normalizeNumber(number);
       if (have.has(key)) {
         skipped++;
@@ -269,7 +275,9 @@ export class Trainer {
     const reveal = a.hintLevel >= 4 || a.phase === 'judged' || a.phase === 'done';
     return {
       id: a.id,
-      problem: { id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty },
+      problem: { id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
+        subjectId: subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
+        availableTechniques: techniquesForSubject(subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra').map((t) => t.id) },
       kind: a.kind, mode: a.mode, phase: a.phase, hintLevel: a.hintLevel, maxHintLevel: p.solution ? 4 : 3,
       plan: a.planTechnique ? { technique: a.planTechnique, text: a.planText ?? '' } : null,
       messages: this.store.messages(a.id), startedAt: a.startedAt, stuckCapMinutes: settings.stuckCapMinutes,
@@ -306,13 +314,15 @@ export class Trainer {
   async submitPlan(attemptId: string, technique: string, text: string): Promise<AttemptView> {
     const a = this.attempt(attemptId);
     if (a.phase !== 'plan') throw new Error('The plan was already submitted.');
-    if (!TECHNIQUES.some((t) => t.id === technique)) throw new Error('Pick a technique from the list.');
+    const problem = this.store.getProblem(a.problemId);
+    const subject = subjectForTechnique(problem?.techniques[0] ?? '');
+    if (!subject?.techniques.some((t) => t.id === technique)) throw new Error('Pick a technique from this problem’s subject.');
     if (!text.trim()) throw new Error('Write a one-line plan first.');
     this.touch(a, this.now());
     a.planTechnique = technique;
     a.planText = text.trim();
     a.phase = 'working';
-    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${techniqueLabel(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
+    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${techniqueLabelFor(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
     this.store.updateAttempt(a);
     await this.askTutor(a);
     return this.view(a);

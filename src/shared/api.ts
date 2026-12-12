@@ -1,4 +1,6 @@
 import type { Candidate } from '../core/importer';
+import type { SubjectDefinition } from './subjects';
+import type { Technique } from './techniques';
 import type { ChatMessage, ErrorType, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem, ProblemProfile, SkillState, Trust, Verdict } from './types';
 
 export interface Settings {
@@ -54,7 +56,7 @@ export interface TodayInfo {
 
 export interface AttemptView {
   id: string;
-  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'> & { subjectId: string; availableTechniques: string[] };
+  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'> & { subjectId: string; availableTechniques: Technique[] };
   kind: 'review' | 'core' | 'stretch' | 'new';
   mode: ItemMode;
   phase: Phase;
@@ -115,6 +117,8 @@ export interface Api {
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch): Promise<Settings>;
   listProblems(): Promise<ProblemSummary[]>;
+  listSubjects(): Promise<SubjectDefinition[]>;
+  addSubject(name: string, techniqueLabels: string[]): Promise<SubjectDefinition>;
   addProblem(p: NewProblem): Promise<ProblemSummary>;
   deleteProblem(id: string): Promise<void>;
   today(): Promise<TodayInfo>;
@@ -134,6 +138,8 @@ export const API_METHODS: Array<keyof Api> = [
   'getSettings',
   'saveSettings',
   'listProblems',
+  'listSubjects',
+  'addSubject',
   'addProblem',
   'deleteProblem',
   'today',

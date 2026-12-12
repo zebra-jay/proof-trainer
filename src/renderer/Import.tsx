@@ -68,7 +68,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
           number: c.number,
           statement: c.statement,
           solution: c.solution ?? '',
-          technique: c.techniques[0] ?? 'subgroup_test',
+          technique: c.techniques[0] ?? SUBJECT_PRESETS.find((s) => s.id === subjectId)?.techniques[0]?.id ?? 'subgroup_test',
           difficulty: c.difficulty,
           hasFigure: c.hasFigure,
           fromAnswers: c.solutionFromAnswers,

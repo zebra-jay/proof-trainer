@@ -498,7 +498,7 @@ export class Trainer {
       const before = this.store.allSkills().get(tech) ?? newSkill(tech);
       const after = applyOutcome(before, outcome);
       this.store.putSkill(after);
-      if (after.level !== before.level) skillChange = { technique: tech, from: before.level, to: after.level };
+      if (after.level !== before.level) skillChange = { technique: tech, label: this.techniqueLabel(tech), from: before.level, to: after.level };
     }
 
     // Two misses in a row with the same error type: stop grinding and switch the rest of today to worked examples.

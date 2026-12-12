@@ -45,6 +45,14 @@ describe('offline problem file', () => {
     expect(() => parseProblemFile(JSON.stringify(duplicate), SUBJECT_PRESETS)).toThrow(/duplicated/);
   });
 
+  it('rejects profiles that omit confidence and solutions that omit the explicit null marker', () => {
+    const missingConfidence = JSON.parse(pack());
+    delete missingConfidence.problems[0].profile.confidence;
+    expect(() => parseProblemFile(JSON.stringify(missingConfidence), SUBJECT_PRESETS)).toThrow(/profile is missing or invalid/);
+    const missingSolution = JSON.parse(pack());
+    delete missingSolution.problems[0].solution;
+    expect(() => parseProblemFile(JSON.stringify(missingSolution), SUBJECT_PRESETS)).toThrow(/solution must be present/);
+  });
   it('rejects missing or malformed profiles instead of silently downgrading them', () => {
     const invalid = JSON.parse(pack());
     delete invalid.problems[0].profile;

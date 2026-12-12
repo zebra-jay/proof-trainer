@@ -49,6 +49,24 @@ describe('library', () => {
     expect((await trainer.addProblem(np('2', { solution: '  ' }))).trust).toBe('none');
     expect((await trainer.listProblems()).length).toBe(2);
   });
+  it('deleting a problem also removes its attempt history and stale queue entries', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    const started = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(started.id, 'subgroup_test', 'check closure');
+
+    const sessionDate = (h.store.db.prepare('SELECT date FROM sessions').get() as { date: string }).date;
+    expect(h.store.messages(started.id).length).toBeGreaterThan(0);
+    expect(h.store.getSession(sessionDate)!.queue.some((item) => item.problemId === started.problem.id)).toBe(true);
+
+    await h.trainer.deleteProblem(started.problem.id);
+
+    expect(h.store.getProblem(started.problem.id)).toBeNull();
+    expect(h.store.getAttempt(started.id)).toBeNull();
+    expect(h.store.messages(started.id)).toEqual([]);
+    expect(h.store.getState(started.problem.id)).toBeUndefined();
+    expect(h.store.getSession(sessionDate)!.queue.some((item) => item.problemId === started.problem.id)).toBe(false);
+  });
   it('rejects out-of-range settings', async () => {
     const { trainer } = setup();
     await expect(trainer.saveSettings({ budgetMinutes: 5 })).rejects.toThrow();

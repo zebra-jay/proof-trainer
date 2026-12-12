@@ -238,14 +238,16 @@ export class Trainer {
     const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
     const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
     const toAdd: Problem[] = [];
-    const firstSubjectId = this.subjectForTechnique(items[0]?.techniques[0] ?? '')?.id;
-    if (!firstSubjectId || items.some((item) => this.subjectForTechnique(item.techniques[0] ?? '')?.id !== firstSubjectId)) throw new Error('An import must contain problems from one subject.');
+    let firstSubjectId: string | null = null;
     let skipped = 0;
     for (const it of items) {
       const number = it.number.trim();
       const statement = it.statement.trim();
       if (!number || !statement) throw new Error('Every problem needs a number and a statement.');
       if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t)) || !this.techniquesShareSubject(it.techniques)) throw new Error(`Problem ${number}: pick techniques from one subject.`);
+      const itemSubjectId = this.subjectForTechnique(it.techniques[0])!.id;
+      if (firstSubjectId && firstSubjectId !== itemSubjectId) throw new Error('An import must contain problems from one subject.');
+      firstSubjectId = itemSubjectId;
       const key = normalizeNumber(number);
       if (have.has(key)) {
         skipped++;
@@ -259,6 +261,7 @@ export class Trainer {
       });
     }
     if (toAdd.length === 0) return { added: 0, skipped, sliceId: null, sliceStatus: null };
+    if (!firstSubjectId) throw new Error('An import must contain problems from one subject.');
     const slice = this.createSlice(firstSubjectId, b, section.trim() || 'Imported section');
     for (const problem of toAdd) problem.sliceId = slice.id;
     this.store.db.transaction(() => toAdd.forEach((p) => this.store.insertProblem(p)))();

@@ -48,6 +48,11 @@ function seeded(seed: string): () => number {
 
 const itemKey = (i: { problemId: string; mode: string }): string => `${i.problemId}|${i.mode}`;
 
+function techniquesShareSubject(ids: string[]): boolean {
+  const subject = subjectForTechnique(ids[0] ?? '');
+  return !!subject && ids.every((id) => subject.techniques.some((t) => t.id === id));
+}
+
 export class Trainer {
   private store: Store;
   constructor(private deps: TrainerDeps) {
@@ -101,7 +106,7 @@ export class Trainer {
     const statement = np.statement.trim();
     if (!book || !number || !statement) throw new Error('Book, number and statement are required.');
     const known = new Set(ALL_TECHNIQUES.map((t) => t.id));
-    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t))) throw new Error('Pick at least one technique from the list.');
+    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t)) || !techniquesShareSubject(np.techniques)) throw new Error('Pick techniques from one subject only.');
     const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
     const p: Problem = {
       id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
@@ -139,7 +144,7 @@ export class Trainer {
       const number = it.number.trim();
       const statement = it.statement.trim();
       if (!number || !statement) throw new Error('Every problem needs a number and a statement.');
-      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t))) throw new Error(`Problem ${number}: pick a technique.`);
+      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t)) || !techniquesShareSubject(it.techniques)) throw new Error(`Problem ${number}: pick techniques from one subject.`);
       const key = normalizeNumber(number);
       if (have.has(key)) {
         skipped++;
@@ -309,7 +314,9 @@ export class Trainer {
   async submitPlan(attemptId: string, technique: string, text: string): Promise<AttemptView> {
     const a = this.attempt(attemptId);
     if (a.phase !== 'plan') throw new Error('The plan was already submitted.');
-    if (!ALL_TECHNIQUES.some((t) => t.id === technique)) throw new Error('Pick a technique from the list.');
+    const problem = this.store.getProblem(a.problemId);
+    const subject = subjectForTechnique(problem?.techniques[0] ?? '');
+    if (!subject?.techniques.some((t) => t.id === technique)) throw new Error('Pick a technique from this problem’s subject.');
     if (!text.trim()) throw new Error('Write a one-line plan first.');
     this.touch(a, this.now());
     a.planTechnique = technique;

@@ -211,6 +211,7 @@ export class Trainer {
   }
   async deleteProblem(id: string): Promise<void> {
     this.store.deleteProblem(id);
+    this.activateNextQueuedSlice();
   }
 
   // ---- PDF import ----

@@ -45,7 +45,6 @@ describe('custom subjects', () => {
     const created = await trainer.addSubject('Topology', ['Open and closed sets', 'Compactness']);
     expect(created.techniques).toHaveLength(2);
     expect((await trainer.listSubjects()).find((subject) => subject.id === created.id)).toEqual(created);
-    expect(await trainer.addSubject).toBeTypeOf('function');
     await expect(trainer.addSubject(' topology ', ['Another technique'])).rejects.toThrow(/already exists/);
   });
   it('uses custom subject techniques for problem validation, sessions and tutor context', async () => {

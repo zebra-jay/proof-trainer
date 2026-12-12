@@ -39,6 +39,35 @@ async function solve(h: ReturnType<typeof setup>, selfGrade: 'hit' | 'partial' |
   return { a, judged };
 }
 
+describe('custom subjects', () => {
+  it('persists user-defined subjects and their techniques', async () => {
+    const { trainer } = setup();
+    const created = await trainer.addSubject('Topology', ['Open and closed sets', 'Compactness']);
+    expect(created.techniques).toHaveLength(2);
+    expect((await trainer.listSubjects()).find((subject) => subject.id === created.id)).toEqual(created);
+    expect(await trainer.addSubject).toBeTypeOf('function');
+    await expect(trainer.addSubject(' topology ', ['Another technique'])).rejects.toThrow(/already exists/);
+  });
+  it('uses custom subject techniques for problem validation, sessions and tutor context', async () => {
+    const { trainer, calls } = setup();
+    const subject = await trainer.addSubject('Topology', ['Open sets', 'Compactness']);
+    const problem = await trainer.addProblem(np('T1', { techniques: [subject.techniques[0].id] }));
+    expect(problem.subjectId).toBe(subject.id);
+
+    const attempt = (await trainer.startAttempt())!;
+    expect(attempt.problem.subjectId).toBe(subject.id);
+    expect(attempt.problem.availableTechniques).toEqual(subject.techniques);
+    await trainer.submitPlan(attempt.id, subject.techniques[1].id, 'Use compactness');
+    expect(calls[0].system).toContain('Topology');
+    expect(calls[0].system).toContain('Compactness');
+  });
+  it('rejects techniques mixed across different subjects', async () => {
+    const { trainer } = setup();
+    const subject = await trainer.addSubject('Topology', ['Open sets']);
+    await expect(trainer.addProblem(np('T2', { techniques: ['subgroup_test', subject.techniques[0].id] }))).rejects.toThrow(/one subject/);
+  });
+});
+
 describe('library', () => {
   it('validates problems and infers trust from the presence of a solution', async () => {
     const { trainer } = setup();

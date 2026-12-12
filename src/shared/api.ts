@@ -27,6 +27,7 @@ export interface ProblemSummary {
   attempts: number;
   lastOutcome: Outcome | null;
   profile: ProblemProfile | null;
+  subjectId: string;
 }
 
 export interface UpcomingItem {
@@ -53,7 +54,7 @@ export interface TodayInfo {
 
 export interface AttemptView {
   id: string;
-  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'>;
+  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'> & { subjectId: string; availableTechniques: string[] };
   kind: 'review' | 'core' | 'stretch' | 'new';
   mode: ItemMode;
   phase: Phase;

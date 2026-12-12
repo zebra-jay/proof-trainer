@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ProblemSummary } from '../shared/api';
-import { TECHNIQUES, techniqueLabel } from '../shared/techniques';
+import { SUBJECT_PRESETS, techniquesForSubject, techniqueLabelFor } from '../shared/subjects';
 import { MathText } from './Math';
 
 export function Library({ onChange }: { onChange: () => void }) {
   const [items, setItems] = useState<ProblemSummary[]>([]);
   const [book, setBook] = useState('');
+  const [subjectId, setSubjectId] = useState('abstract_algebra');
   const [number, setNumber] = useState('');
   const [statement, setStatement] = useState('');
   const [solution, setSolution] = useState('');
@@ -44,6 +45,10 @@ export function Library({ onChange }: { onChange: () => void }) {
       <h1>Library</h1>
       <p className="sub">Add problems one section at a time. Use $…$ for math. A problem with a solution gets graded against it.</p>
       <div className="card">
+        <label>Subject</label>
+        <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setTech([]); }}>
+          {SUBJECT_PRESETS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
         <div className="row">
           <div className="grow"><label>Book</label><input value={book} onChange={(e) => setBook(e.target.value)} placeholder="Artin, Algebra" /></div>
           <div style={{ width: 120 }}><label>Number</label><input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="2.3.4" /></div>
@@ -60,7 +65,7 @@ export function Library({ onChange }: { onChange: () => void }) {
         <textarea value={solution} onChange={(e) => setSolution(e.target.value)} />
         <label>Techniques (the first one you tick is the primary)</label>
         <div className="row">
-          {TECHNIQUES.map((t) => (
+          {techniquesForSubject(subjectId).map((t) => (
             <label key={t.id} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, color: 'var(--ink)' }}>
               <input
                 type="checkbox"
@@ -92,7 +97,7 @@ export function Library({ onChange }: { onChange: () => void }) {
             </div>
             <div className="statement"><MathText text={p.statement} /></div>
             {p.profile && <div className="sub">{p.profile.argumentTypes.join(', ')} · {p.profile.solutionSteps === null ? 'no reference step count' : p.profile.solutionSteps + ' solution steps'} · {p.profile.confidence} confidence</div>}
-            <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{techniqueLabel(t)}</span>)}</div>
+            <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{techniqueLabelFor(t)}</span>)}</div>
           </div>
         ))
       )}

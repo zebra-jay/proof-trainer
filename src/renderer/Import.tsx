@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { ImportPreview, PickedPdf } from '../shared/api';
 import type { ProblemProfile } from '../shared/types';
-import { TECHNIQUES } from '../shared/techniques';
+import { SUBJECT_PRESETS } from '../shared/subjects';
 import { MathText } from './Math';
 
 const clean = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -21,6 +21,7 @@ interface Row {
 export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'library') => void }) {
   const [pdf, setPdf] = useState<PickedPdf | null>(null);
   const [book, setBook] = useState('');
+  const [subjectId, setSubjectId] = useState('abstract_algebra');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [aFrom, setAFrom] = useState('');
@@ -55,6 +56,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
       const hasAnswers = aFrom.trim() !== '' || aTo.trim() !== '';
       const p = await window.api.previewImport({
         book,
+        subjectId,
         from: Number(from),
         to: Number(to),
         ...(hasAnswers ? { answersFrom: Number(aFrom), answersTo: Number(aTo) } : {}),
@@ -115,6 +117,10 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
         </div>
         {pdf && (
           <>
+            <label>Subject</label>
+            <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+              {SUBJECT_PRESETS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
             <label>Book name (problems are grouped by this)</label>
             <input value={book} onChange={(e) => setBook(e.target.value)} />
             <div className="row">

@@ -1,7 +1,8 @@
 import { parseProblemProfile } from './profile';
 import { normalizeNumber } from './importer';
+import { EXERCISE_FORMATS } from './pool';
 import type { SubjectDefinition } from '../shared/subjects';
-import type { NewProblem } from '../shared/types';
+import type { ExerciseFormat, NewProblem } from '../shared/types';
 
 export interface ParsedProblemFile {
   format: 'proof-trainer-problems';
@@ -55,6 +56,32 @@ export function parseProblemFile(raw: string, subjects: SubjectDefinition[]): Pa
     if (!Object.prototype.hasOwnProperty.call(item, 'solution')) throw new Error(`Problem ${number}: solution must be present as text or null.`);
     const solution = item.solution === null ? null : text(item.solution, 50000);
     if (item.solution !== null && !solution) throw new Error(`Problem ${number}: solution must be text or null.`);
+
+    let exerciseFormat: ExerciseFormat | undefined;
+    if (item.format !== undefined) {
+      if (typeof item.format !== 'string' || !EXERCISE_FORMATS.includes(item.format as ExerciseFormat)) {
+        throw new Error(`Problem ${number}: format is invalid.`);
+      }
+      exerciseFormat = item.format as ExerciseFormat;
+    }
+
+    let topics: string[] | undefined;
+    if (item.topics !== undefined) {
+      if (!Array.isArray(item.topics) || item.topics.length === 0 || item.topics.length > 20 ||
+          !item.topics.every((t) => typeof t === 'string' && t.trim().length > 0 && t.length <= 120)) {
+        throw new Error(`Problem ${number}: topics must be a non-empty list of strings.`);
+      }
+      topics = [...new Set(item.topics.map((t) => t.trim()))];
+    }
+
+    let templateGroup: string | null | undefined;
+    if (item.templateGroup !== undefined) {
+      if (item.templateGroup !== null && !text(item.templateGroup, 160)) {
+        throw new Error(`Problem ${number}: templateGroup must be text or null.`);
+      }
+      templateGroup = item.templateGroup === null ? null : (item.templateGroup as string).trim();
+    }
+
     const rawProfile = item.profile;
     if (!rawProfile || typeof rawProfile !== 'object' || Array.isArray(rawProfile)) throw new Error(`Problem ${number}: profile is missing or invalid.`);
     const profileFields = rawProfile as Record<string, unknown>;
@@ -78,6 +105,9 @@ export function parseProblemFile(raw: string, subjects: SubjectDefinition[]): Pa
       book, number, statement, solution, techniques: item.techniques as string[],
       difficulty: Math.max(1, Math.min(5, Math.round(profile.difficulty / 20) || 1)),
       profile,
+      ...(exerciseFormat ? { format: exerciseFormat } : {}),
+      ...(topics ? { topics } : {}),
+      ...(templateGroup !== undefined ? { templateGroup } : {}),
     };
   });
   return { format: 'proof-trainer-problems', version: 1, book, subjectId, section, problems };

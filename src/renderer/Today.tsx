@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Settings, TodayInfo } from '../shared/api';
-import { techniqueLabel } from '../shared/techniques';
+import { techniqueLabelFor } from '../shared/subjects';
+import { formatLabel } from '../core/pool';
 
 export function Today(props: {
   today: TodayInfo | null;
@@ -15,7 +16,7 @@ export function Today(props: {
   return (
     <>
       <h1>Today</h1>
-      <p className="sub">The app decides what you do. When the budget is used, you stop.</p>
+      <p className="sub">The app builds a varied workout across eligible topics and formats. When the budget is used, you stop.</p>
 
       {settings && !settings.apiKeySet && (
         <div className="card">
@@ -46,12 +47,38 @@ export function Today(props: {
             {today.workedExampleMode && (
               <div className="note">Two misses of the same kind in a row, so the rest of today is worked examples instead of new problems.</div>
             )}
+            {(today.sessionMix.topics.length > 0 || today.sessionMix.formats.length > 0 || today.sessionMix.gatedCount > 0) && (
+              <div className="row" style={{ marginBottom: 10 }}>
+                <span className="sub" style={{ margin: 0 }}>Today’s mix:</span>
+                {today.sessionMix.topics.map((t) => (
+                  <span className="pill" key={`t-${t}`}>{techniqueLabelFor(t)}</span>
+                ))}
+                {today.sessionMix.formats.map((f) => (
+                  <span className="pill" key={`f-${f}`}>{formatLabel(f)}</span>
+                ))}
+                {today.sessionMix.gatedCount > 0 && (
+                  <span className="pill">{today.sessionMix.gatedCount} waiting on prerequisites</span>
+                )}
+              </div>
+            )}
             <table>
               <tbody>
                 {today.upcoming.map((u) => (
                   <tr key={u.problemId + u.mode}>
-                    <td>{u.label}</td>
-                    <td><span className="pill">{u.mode === 'worked_example' ? 'worked example' : u.kind}</span></td>
+                    <td>
+                      <div>{u.label}</div>
+                      {u.reason?.summary && (
+                        <div className="sub" style={{ margin: '2px 0 0', fontSize: 13 }}>
+                          Why now: {u.reason.summary}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <span className="pill">{formatLabel(u.format)}</span>
+                        <span className="pill">{u.mode === 'worked_example' ? 'worked example' : u.kind}</span>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -71,7 +98,7 @@ export function Today(props: {
               <tbody>
                 {today.skills.map((s) => (
                   <tr key={s.technique}>
-                    <td>{techniqueLabel(s.technique)}</td>
+                    <td>{techniqueLabelFor(s.technique)}</td>
                     <td>level {s.level}/5</td>
                     <td className="sub" style={{ margin: 0 }}>{s.recent.join(' · ')}</td>
                   </tr>

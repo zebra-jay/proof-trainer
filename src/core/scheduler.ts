@@ -1,5 +1,12 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Card, type Grade, type State } from 'ts-fsrs';
-import type { ItemMode, Outcome, Problem, QueueItem, SkillState } from '../shared/types';
+import { techniqueLabelFor } from '../shared/subjects';
+import type {
+  ExerciseFormat, ItemMode, Outcome, Problem, QueueItem, QueueSelectionReason, SessionMixSummary, SkillState,
+} from '../shared/types';
+import {
+  buildCorpusConceptIndex, buildLearnerConceptMastery, formatLabel, inferExerciseFormat, isNearDuplicate,
+  normalizeConceptKey, problemConceptKeys, problemTopics, unmetPrerequisites,
+} from './pool';
 
 /** FSRS card in a JSON-safe form. */
 export interface StoredCard {
@@ -90,6 +97,13 @@ export interface QueueInput {
   rng?: () => number;
   /** Problem ids already attempted today; never served again in the same day. */
   attemptedToday?: Set<string>;
+  /** Optional resolver for custom technique labels when computing concept overlap and reasons. */
+  labelFor?: (id: string) => string;
+}
+
+export interface PortfolioResult {
+  queue: Array<QueueItem & { reason: QueueSelectionReason }>;
+  mix: SessionMixSummary;
 }
 
 const primary = (p: Problem): string => p.techniques[0] ?? 'general';
@@ -104,21 +118,82 @@ function shuffled<T>(items: T[], rng: () => number): T[] {
   return result;
 }
 
-/** Build today's queue: worked examples and due reviews first, then interleaved ladder-level problems, then one stretch. */
-export function buildQueue(input: QueueInput): QueueItem[] {
+function overlapCount(a: Set<string>, b: Set<string>): number {
+  let count = 0;
+  for (const item of a) {
+    if (b.has(item)) count++;
+  }
+  return count;
+}
+
+/**
+ * Build today's varied portfolio queue across all eligible topics, skills, and exercise formats.
+ * Respects prerequisite readiness, avoids near-duplicate repetition, and records why each item was chosen.
+ */
+export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
   const { problems, states, skills, now } = input;
   const rng = input.rng ?? Math.random;
   const maxNew = input.maxNew ?? 3;
   const slots = slotsFor(input.budgetMinutes, input.minutesPerProblem);
   const today = input.attemptedToday ?? new Set<string>();
+  const labelFor = input.labelFor ?? techniqueLabelFor;
   const level = (t: string): number => skills.get(t)?.level ?? 1;
   const attempts = (p: Problem): number => states.get(p.id)?.attempts ?? 0;
   const byId = new Map(problems.map((p) => [p.id, p]));
 
-  const queue: QueueItem[] = [];
+  const corpusIndex = buildCorpusConceptIndex(problems, labelFor);
+  const mastery = buildLearnerConceptMastery(problems, states, skills, labelFor);
+  const conceptCache = new Map<string, Set<string>>();
+  const conceptsOf = (p: Problem): Set<string> => {
+    let cached = conceptCache.get(p.id);
+    if (!cached) {
+      cached = problemConceptKeys(p, labelFor);
+      conceptCache.set(p.id, cached);
+    }
+    return cached;
+  };
+  const readyCache = new Map<string, boolean>();
+  const isReady = (p: Problem): boolean => {
+    let cached = readyCache.get(p.id);
+    if (cached === undefined) {
+      cached = unmetPrerequisites(p, corpusIndex, mastery).length === 0;
+      readyCache.set(p.id, cached);
+    }
+    return cached;
+  };
+
+  const queue: Array<QueueItem & { reason: QueueSelectionReason }> = [];
   const used = new Set<string>(today);
+  const usedProblems: Problem[] = problems.filter((p) => today.has(p.id));
+  const coveredTopicCounts = new Map<string, number>();
+  const coveredFormats = new Set<ExerciseFormat>();
+  let lastBook: string | null = null;
   let newCount = 0;
+
   const full = (): boolean => queue.length >= slots;
+  const hasNearDuplicateInSession = (candidate: Problem): boolean =>
+    usedProblems.some((existing) => isNearDuplicate(candidate, existing));
+
+  const recordCoverage = (p: Problem, fmt: ExerciseFormat): string[] => {
+    const topics = problemTopics(p);
+    for (const t of topics) coveredTopicCounts.set(t, (coveredTopicCounts.get(t) ?? 0) + 1);
+    coveredFormats.add(fmt);
+    lastBook = p.book;
+    return topics;
+  };
+
+  // Count gated unattempted problems and how many gated items each concept would help unlock.
+  const gatedPrereqDemand = new Map<string, number>();
+  let gatedCount = 0;
+  for (const p of problems) {
+    if (attempts(p) === 0 && !used.has(p.id) && !isReady(p)) {
+      gatedCount++;
+      for (const req of unmetPrerequisites(p, corpusIndex, mastery)) {
+        const key = normalizeConceptKey(req);
+        if (key) gatedPrereqDemand.set(key, (gatedPrereqDemand.get(key) ?? 0) + 1);
+      }
+    }
+  }
 
   // 1. Misses waiting to be re-shown as worked examples, once due.
   const workedDue = [...states.values()]
@@ -126,92 +201,249 @@ export function buildQueue(input: QueueInput): QueueItem[] {
     .sort((a, b) => new Date(a.card!.due).getTime() - new Date(b.card!.due).getTime());
   for (const s of workedDue) {
     if (full()) break;
-    queue.push({ problemId: s.problemId, kind: 'review', mode: 'worked_example' });
-    used.add(s.problemId);
+    const p = byId.get(s.problemId)!;
+    if (hasNearDuplicateInSession(p)) continue;
+    const fmt = inferExerciseFormat(p);
+    const topics = recordCoverage(p, fmt);
+    queue.push({
+      problemId: p.id,
+      kind: 'review',
+      mode: 'worked_example',
+      reason: {
+        summary: 'Missed earlier; walk through this worked example step by step.',
+        reasons: ['Due worked example from an earlier miss', `Format: ${formatLabel(fmt)}`],
+        topics,
+        format: fmt,
+        prerequisitesMet: true,
+      },
+    });
+    used.add(p.id);
+    usedProblems.push(p);
   }
 
-  // 2. Due reviews. Prefer a sibling (same primary technique) so the skill is trained, not one memorized proof.
+  // 2. Due spaced reviews. Prefer a distinct, non-near-duplicate problem sharing skills/topics, ideally in a different format.
   const dueReviews = [...states.values()]
     .filter((s) => s.mode === 'cold' && isDue(s, now) && byId.has(s.problemId) && !used.has(s.problemId))
     .sort((a, b) => new Date(a.card!.due).getTime() - new Date(b.card!.due).getTime());
   for (const s of dueReviews) {
     if (full()) break;
     const p = byId.get(s.problemId)!;
-    const siblings = problems.filter(
-      (q) => q.id !== p.id && !used.has(q.id) && primary(q) === primary(p) && !isDue(states.get(q.id), now),
-    );
-    const seen = siblings
-      .filter((q) => attempts(q) > 0)
-      .sort((a, b) => (states.get(a.id)!.lastAttemptAt ?? '').localeCompare(states.get(b.id)!.lastAttemptAt ?? ''));
-    const unseen = siblings.filter((q) => attempts(q) === 0 && Math.abs(q.difficulty - level(primary(p))) <= 1);
-    let chosen: Problem | undefined = seen[0];
-    if (!chosen && unseen.length > 0 && newCount < maxNew) {
-      chosen = unseen[0];
-      newCount++;
+    const pConcepts = conceptsOf(p);
+    const pTopics = new Set(problemTopics(p));
+    const pFmt = inferExerciseFormat(p);
+
+    const siblings = problems
+      .filter((q) => {
+        if (q.id === p.id || used.has(q.id) || hasNearDuplicateInSession(q) || isNearDuplicate(q, p)) return false;
+        if (isDue(states.get(q.id), now) || !isReady(q)) return false;
+        const qTopics = new Set(problemTopics(q));
+        const shared = overlapCount(pConcepts, conceptsOf(q)) + overlapCount(pTopics, qTopics);
+        if (shared === 0) return false;
+        if (attempts(q) > 0) return true;
+        return Math.abs(q.difficulty - level(primary(p))) <= 1 && newCount < maxNew;
+      })
+      .map((q) => {
+        const qFmt = inferExerciseFormat(q);
+        const qSeen = attempts(q) > 0;
+        const shared = overlapCount(pConcepts, conceptsOf(q)) + overlapCount(pTopics, new Set(problemTopics(q)));
+        let score = qSeen ? 50 : 20;
+        if (qFmt !== pFmt) score += 25;
+        if (!coveredFormats.has(qFmt)) score += 10;
+        if (q.book !== p.book) score += 10;
+        score += Math.min(20, shared * 6);
+        return { q, qFmt, qSeen, score, lastAttempt: states.get(q.id)?.lastAttemptAt ?? '' };
+      })
+      .sort((a, b) => b.score - a.score || a.lastAttempt.localeCompare(b.lastAttempt));
+
+    const picked = siblings[0];
+    if (picked) {
+      if (!picked.qSeen) newCount++;
+      const topics = recordCoverage(picked.q, picked.qFmt);
+      const primaryLabel = labelFor(primary(p));
+      const variedNote = picked.qFmt !== pFmt ? ` using ${formatLabel(picked.qFmt)}` : '';
+      const reasonText =
+        s.lastOutcome && s.lastOutcome !== 'hit'
+          ? `Revisits weak skill (${primaryLabel}) with a distinct problem${variedNote}.`
+          : `Spaced review of ${primaryLabel} via a distinct problem${variedNote} instead of repeating the same proof.`;
+      queue.push({
+        problemId: picked.q.id,
+        reviewOf: p.id,
+        kind: 'review',
+        mode: 'cold',
+        reason: {
+          summary: reasonText,
+          reasons: [
+            `Spaced review for ${p.book} ${p.number}`,
+            picked.qFmt !== pFmt ? `Varied format: ${formatLabel(picked.qFmt)}` : `Format: ${formatLabel(picked.qFmt)}`,
+            'Distinct exercise avoids template memorization',
+          ],
+          topics,
+          format: picked.qFmt,
+          prerequisitesMet: true,
+        },
+      });
+      used.add(picked.q.id);
+      used.add(p.id);
+      usedProblems.push(picked.q, p);
+    } else if (!hasNearDuplicateInSession(p)) {
+      const topics = recordCoverage(p, pFmt);
+      queue.push({
+        problemId: p.id,
+        kind: 'review',
+        mode: 'cold',
+        reason: {
+          summary: `Due spaced review for ${labelFor(primary(p))}.`,
+          reasons: ['Due FSRS review', `Format: ${formatLabel(pFmt)}`],
+          topics,
+          format: pFmt,
+          prerequisitesMet: true,
+        },
+      });
+      used.add(p.id);
+      usedProblems.push(p);
     }
-    if (chosen) {
-      queue.push({ problemId: chosen.id, reviewOf: p.id, kind: 'review', mode: 'cold' });
-      used.add(chosen.id);
-    } else {
-      queue.push({ problemId: p.id, kind: 'review', mode: 'cold' });
-    }
-    used.add(p.id);
   }
 
-  // Candidates never attempted, grouped by primary technique.
-  const fresh = problems.filter((p) => attempts(p) === 0 && !used.has(p.id));
-  const groups = new Map<string, Problem[]>();
-  for (const p of fresh) {
-    const g = groups.get(primary(p)) ?? [];
-    g.push(p);
-    groups.set(primary(p), g);
-  }
+  // 3 & 4. Eligible unattempted problems (prerequisites met). Break exact ties with Fisher-Yates shuffle.
+  const fresh = problems.filter((p) => attempts(p) === 0 && !used.has(p.id) && isReady(p));
+  const tieOrder = shuffled(fresh, rng);
+  const tieRank = new Map(tieOrder.map((p, index) => [p.id, index]));
 
-  // 4 (chosen before core so the slot is reserved). One stretch problem a level above the strongest technique.
+  // Reserve up to one stretch problem (+1 level above current technique level) when room allows.
   let stretch: Problem | undefined;
   if (slots - queue.length >= 2 && newCount < maxNew) {
-    const techs = [...groups.keys()].sort((a, b) => level(b) - level(a));
-    for (const t of techs) {
-      const target = level(t) + 1;
-      const pick = groups.get(t)!.find((p) => p.difficulty === target) ?? groups.get(t)!.find((p) => p.difficulty > level(t));
-      if (pick) {
-        stretch = pick;
-        break;
-      }
-    }
+    const stretchCandidates = fresh
+      .filter((p) => p.difficulty > level(primary(p)) && !hasNearDuplicateInSession(p))
+      .map((p) => {
+        const target = level(primary(p)) + 1;
+        const fmt = inferExerciseFormat(p);
+        const topics = problemTopics(p);
+        let score = p.difficulty === target ? 40 : 20 - Math.abs(p.difficulty - target) * 5;
+        score += level(primary(p)) * 4;
+        if (topics.some((t) => !coveredTopicCounts.has(t))) score += 10;
+        if (!coveredFormats.has(fmt)) score += 8;
+        return { p, score };
+      })
+      .sort((a, b) => b.score - a.score || (tieRank.get(a.p.id)! - tieRank.get(b.p.id)!));
+    stretch = stretchCandidates[0]?.p;
   }
 
-  // 3. Core: interleave techniques, each at its ladder level.
   const coreSlots = slots - queue.length - (stretch ? 1 : 0);
-  const techOrder = shuffled([...groups.keys()], rng);
-  const pools = new Map(
-    techOrder.map((t) => [
-      t,
-      groups
-        .get(t)!
-        .filter((p) => p.id !== stretch?.id && Math.abs(p.difficulty - level(t)) <= 1)
-        .sort((a, b) => Math.abs(a.difficulty - level(t)) - Math.abs(b.difficulty - level(t))),
-    ]),
-  );
-  let added = 0;
-  let progressed = true;
-  while (added < coreSlots && newCount < maxNew && progressed) {
-    progressed = false;
-    for (const t of techOrder) {
-      if (added >= coreSlots || newCount >= maxNew) break;
-      const pick = pools.get(t)!.shift();
-      if (pick) {
-        queue.push({ problemId: pick.id, kind: 'core', mode: 'cold' });
-        used.add(pick.id);
-        added++;
-        newCount++;
-        progressed = true;
+  const remainingCore = fresh.filter((p) => p.id !== stretch?.id);
+
+  for (let slot = 0; slot < coreSlots && newCount < maxNew; slot++) {
+    const scored: Array<{
+      p: Problem;
+      fmt: ExerciseFormat;
+      score: number;
+      weakHits: number;
+      unlocks: number;
+      addsTopic: boolean;
+      addsFormat: boolean;
+    }> = [];
+
+    for (const p of remainingCore) {
+      if (used.has(p.id) || hasNearDuplicateInSession(p)) continue;
+      const fmt = inferExerciseFormat(p);
+      const topics = problemTopics(p);
+      const concepts = conceptsOf(p);
+      const targetLevel = level(primary(p));
+      const diffGap = Math.abs(p.difficulty - targetLevel);
+
+      let weakHits = 0;
+      let unlocks = 0;
+      for (const c of concepts) {
+        weakHits += mastery.get(c)?.weakScore ?? 0;
+        unlocks += gatedPrereqDemand.get(c) ?? 0;
       }
+
+      const addsTopic = topics.some((t) => !coveredTopicCounts.has(t));
+      const minTopicRep = topics.length
+        ? Math.min(...topics.map((t) => coveredTopicCounts.get(t) ?? 0))
+        : 0;
+      const addsFormat = !coveredFormats.has(fmt);
+
+      let score = 0;
+      score += addsTopic ? 30 : -10 * minTopicRep;
+      score += addsFormat ? 22 : 0;
+      score += diffGap <= 1 ? (12 - diffGap * 5) : -12 * diffGap;
+      score += Math.min(18, weakHits * 4);
+      score += Math.min(18, unlocks * 6);
+      if (lastBook && p.book !== lastBook) score += 4;
+
+      scored.push({ p, fmt, score, weakHits, unlocks, addsTopic, addsFormat });
     }
+
+    if (scored.length === 0) break;
+    scored.sort((a, b) => b.score - a.score || (tieRank.get(a.p.id)! - tieRank.get(b.p.id)!));
+    const best = scored[0];
+    const topics = recordCoverage(best.p, best.fmt);
+    const primaryLabel = labelFor(primary(best.p));
+
+    const reasons: string[] = [];
+    if (best.weakHits > 0) reasons.push(`Reinforces weaker skill area (${primaryLabel})`);
+    if (best.unlocks > 0) reasons.push(`Prerequisite for ${best.unlocks} queued problem${best.unlocks === 1 ? '' : 's'}`);
+    if (best.addsTopic) reasons.push(`Broadens topic mix: ${primaryLabel}`);
+    if (best.addsFormat) reasons.push(`Adds exercise format: ${formatLabel(best.fmt)}`);
+    if (reasons.length === 0) reasons.push(`Matches current level (${level(primary(best.p))}/5) in ${primaryLabel}`);
+    reasons.push('Prerequisites met');
+
+    const summary = best.weakHits > 0
+      ? `Targets weaker skill (${primaryLabel}) via ${formatLabel(best.fmt)}.`
+      : best.unlocks > 0
+        ? `Builds ${primaryLabel} (needed to unlock ${best.unlocks} gated problem${best.unlocks === 1 ? '' : 's'}).`
+        : best.addsTopic || best.addsFormat
+          ? `Balances today's mix with ${primaryLabel} (${formatLabel(best.fmt)}).`
+          : `Next ready exercise in ${primaryLabel} (${formatLabel(best.fmt)}).`;
+
+    queue.push({
+      problemId: best.p.id,
+      kind: 'core',
+      mode: 'cold',
+      reason: {
+        summary,
+        reasons,
+        topics,
+        format: best.fmt,
+        prerequisitesMet: true,
+      },
+    });
+    used.add(best.p.id);
+    usedProblems.push(best.p);
+    newCount++;
   }
 
-  if (stretch && newCount < maxNew) {
-    queue.push({ problemId: stretch.id, kind: 'stretch', mode: 'cold' });
+  if (stretch && newCount < maxNew && !used.has(stretch.id) && !hasNearDuplicateInSession(stretch)) {
+    const fmt = inferExerciseFormat(stretch);
+    const topics = recordCoverage(stretch, fmt);
+    const primaryLabel = labelFor(primary(stretch));
+    queue.push({
+      problemId: stretch.id,
+      kind: 'stretch',
+      mode: 'cold',
+      reason: {
+        summary: `Stretch problem (+1 difficulty above level ${level(primary(stretch))}) in ${primaryLabel}.`,
+        reasons: ['Stretch challenge above current level', `Format: ${formatLabel(fmt)}`, 'Prerequisites met'],
+        topics,
+        format: fmt,
+        prerequisitesMet: true,
+      },
+    });
   }
-  return queue;
+
+  return {
+    queue,
+    mix: {
+      topics: [...coveredTopicCounts.keys()],
+      formats: [...coveredFormats],
+      gatedCount,
+    },
+  };
+}
+
+/** Build today's queue: worked examples and due reviews first, then interleaved portfolio items, then one stretch. */
+export function buildQueue(input: QueueInput): QueueItem[] {
+  return buildPortfolioQueue(input).queue.map(({ problemId, reviewOf, kind, mode }) =>
+    reviewOf !== undefined ? { problemId, reviewOf, kind, mode } : { problemId, kind, mode },
+  );
 }

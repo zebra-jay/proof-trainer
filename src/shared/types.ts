@@ -12,6 +12,22 @@ export type ArgumentType =
   | 'construction' | 'counterexample' | 'case_analysis'
   | 'bijection' | 'computation' | 'structural' | 'extremal';
 
+export type ExerciseFormat =
+  | 'fluency_drill'
+  | 'recall_discrimination'
+  | 'example_counterexample'
+  | 'method_selection'
+  | 'proof_fragment'
+  | 'proof_diagnosis'
+  | 'full_proof'
+  | 'transfer';
+
+export interface ProblemSource {
+  book: string;
+  section?: string | null;
+  number: string;
+}
+
 export interface ProblemProfile {
   /** Cross-book estimated difficulty, 0 (routine) to 100 (exceptional). */
   difficulty: number;
@@ -40,6 +56,11 @@ export interface Problem {
   createdAt: string;
   profile?: ProblemProfile | null;
   sliceId?: string | null;
+  format?: ExerciseFormat;
+  topics?: string[];
+  canonicalKey?: string;
+  templateGroup?: string | null;
+  sources?: ProblemSource[];
 }
 
 export interface NewProblem {
@@ -50,6 +71,9 @@ export interface NewProblem {
   techniques: string[];
   difficulty: number;
   profile?: ProblemProfile | null;
+  format?: ExerciseFormat;
+  topics?: string[];
+  templateGroup?: string | null;
 }
 
 export interface StepCheck {
@@ -81,9 +105,24 @@ export interface ChatMessage {
   ts: string;
 }
 
+export interface QueueSelectionReason {
+  summary: string;
+  reasons: string[];
+  topics: string[];
+  format: ExerciseFormat;
+  prerequisitesMet: boolean;
+}
+
+export interface SessionMixSummary {
+  topics: string[];
+  formats: ExerciseFormat[];
+  gatedCount: number;
+}
+
 export interface QueueItem {
   problemId: string;
   reviewOf?: string;
   kind: 'review' | 'core' | 'stretch' | 'new';
   mode: ItemMode;
+  reason?: QueueSelectionReason;
 }

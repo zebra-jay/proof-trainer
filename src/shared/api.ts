@@ -106,7 +106,7 @@ export interface FinishResult {
   outcome: Outcome | null;
   errorType: ErrorType | null;
   nextAction: string | null;
-  skillChange: { technique: string; from: number; to: number } | null;
+  skillChange: { technique: string; label: string; from: number; to: number } | null;
   nextReview: string | null;
   calibration: 'agree' | 'overconfident' | 'underconfident' | null;
   switchedToWorkedExamples: boolean;

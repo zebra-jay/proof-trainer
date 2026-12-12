@@ -92,6 +92,60 @@ Large imports should be resumable and support many sections or an entire subject
 
 The app must not silently convert uncertain model guesses into authoritative curriculum structure.
 
+
+## Breadth, drills, and varied exercise practice
+
+The textbook is a **source**, never the learner's path. The app must not organize the learner's work as "finish Book A, Chapter 1, then Book A, Chapter 2." All imported sources feed one normalized exercise pool and one cross-topic knowledge map. Source title, page, chapter, and exercise number remain as provenance and for auditability, but do not determine what is taught next.
+
+The objective is a large and varied supply of practice across the subject's full concept space—not a narrow chain of one topic at a time. A subject corpus should cover multiple topics and their intersections. The same underlying skill can appear in different topics and representations; related problems from different sources should be linked, not siloed by book.
+
+### Practice is a repertoire, not one exercise format
+
+Tag exercises with the kind of cognitive work they require, independently of topic and difficulty. The system should draw from a mix such as:
+
+- **Fluency drills:** short, focused applications of one definition, calculation, transformation, or theorem. These build speed and accuracy, but should use varied inputs and representations.
+- **Recall and discrimination:** state a definition, identify which hypotheses apply, decide whether a claim is true, or distinguish two similar concepts.
+- **Example construction:** produce an example, non-example, edge case, or counterexample satisfying specified constraints.
+- **Technique selection:** choose a plausible method or theorem and explain why it applies, without immediately carrying out the full proof.
+- **Proof fragments:** fill a missing step, justify an inference, complete a quantifier argument, or identify the first invalid line.
+- **Proof repair and critique:** find a hidden assumption, repair a false argument, or explain why a tempting proof does not work.
+- **Full proof construction:** produce a coherent proof independently, with increasing levels of abstraction and multiple ideas.
+- **Application and synthesis:** combine concepts from different parts of the subject or transfer a known idea to a less familiar setting.
+- **Transfer and variation:** solve a structurally related problem with changed assumptions, objects, representation, or goal.
+
+The same skill should be practiced through more than one of these formats. A learner who can execute a familiar calculation may still be unable to recognize when to use it, explain it, prove the relevant claim, or detect a misuse.
+
+### Deliberate interleaving without random chaos
+
+A session should be a varied workout assembled from the learner's current knowledge frontier. It should mix:
+- more than one topic when prerequisites permit;
+- different skills and exercise formats;
+- short fluency work with deeper reasoning;
+- familiar retrieval with new application;
+- routine, moderate, and occasional stretch problems.
+
+Interleaving is not arbitrary shuffling. A problem is eligible only when its prerequisites are sufficiently supported, and the session should have a reasoned balance. The system should avoid serving a long run of near-identical problems merely because they share a tag. A focused mini-drill is appropriate when evidence shows a specific gap, but should be short, varied internally, and followed by a change of context or task type.
+
+### Anti-blind-repetition rules
+
+- Do not use raw problem count, streaks, or repeated success on one template as mastery.
+- Avoid showing the same problem again immediately after success. Prefer a different problem that exercises the same skill in a different way.
+- When revisiting a weak skill, change surface features, representation, or required response; do not simply clone the prior item.
+- Space retrieval over time and include cold checks after the learner has moved on.
+- Use near-transfer after instruction, then farther transfer in mixed practice.
+- Detect exact and near-duplicate exercises across sources so duplicates do not masquerade as breadth.
+- Make repetition diagnostic: explain which evidence triggered it and what the new attempt is testing.
+
+### Session composition and selection
+
+The scheduler should optimize a portfolio, not just sort problems by difficulty or due date. Candidate selection should balance prerequisite readiness, expected learning value, forgetting risk, novelty, topic coverage, exercise-format diversity, estimated effort, and recent exposure. Hard constraints include prerequisite safety, the user's time budget, and avoiding repeated attempts of the same item in one session/day. Soft constraints can be tuned to prevent the queue becoming too narrow.
+
+A typical session can contain a few short drills, a couple of proof or reasoning problems, and a transfer or mixed item. The exact composition must adapt to time available and evidence of gaps; these are portfolio targets, not a rigid template. Every chosen item should have an inspectable reason, such as "cold recall of quotient definitions is weak" or "this tests whether the subgroup criterion transfers to a matrix group."
+
+### Corpus and learner organization
+
+Store each exercise with multiple topic, concept, skill, theorem, reasoning-demand, and format links. Do not force each problem into exactly one primary technique. Preserve multiple independent tags and per-field evidence. Build canonical concept/skill entities across sources, merge aliases conservatively, and keep each source occurrence attached to the canonical exercise record. Learner mastery is per knowledge node and per kind of evidence—not per book, chapter, or single technique label.
+
 ## Product measures
 
 Progress should be expressed as a growing frontier of independently mastered knowledge, not just problems completed or time spent.

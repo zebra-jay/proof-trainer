@@ -77,6 +77,14 @@ export interface AttemptView {
   tutorOnline: boolean;
 }
 
+export interface ProblemFilePreview {
+  book: string;
+  subjectId: string;
+  subjectLabel: string;
+  section: string;
+  problems: NewProblem[];
+}
+
 export interface PickedPdf {
   name: string;
   pages: number;
@@ -152,6 +160,8 @@ export interface Api {
   finishAttempt(attemptId: string, errorType: ErrorType | null, disputed: boolean): Promise<FinishResult>;
   pickPdf(): Promise<PickedPdf | null>;
   previewImport(req: ImportRequest): Promise<ImportPreview>;
+  previewProblemJson(raw: string): Promise<ProblemFilePreview>;
+  commitProblemJson(raw: string): Promise<ImportCommitResult>;
   commitImport(book: string, items: NewProblem[], section?: string): Promise<ImportCommitResult>;
 }
 
@@ -176,5 +186,7 @@ export const API_METHODS: Array<keyof Api> = [
   'finishAttempt',
   'pickPdf',
   'previewImport',
+  'previewProblemJson',
+  'commitProblemJson',
   'commitImport',
 ];

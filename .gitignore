@@ -4,3 +4,13 @@ release/
 *.db
 *.db-journal
 .DS_Store
+
+# Textbook source material and local app data (keep outside version control)
+*.pdf
+*.sqlite
+*.sqlite-*
+*.db-wal
+*.db-shm
+.proof-trainer/
+proof-trainer-data/
+data/

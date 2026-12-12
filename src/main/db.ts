@@ -140,7 +140,7 @@ export class Store {
     return row ? { id: row.id, subjectId: row.subject_id, book: row.book, section: row.section, status: row.status as SliceStatus, createdAt: row.created_at } : null;
   }
   findSlice(subjectId: string, book: string, section: string): (MaterialSlice & { subjectId: string; createdAt: string }) | null {
-    const row: any = this.db.prepare('SELECT id, subject_id, book, section, status, created_at FROM material_slices WHERE subject_id = ? AND book = ? AND section = ? ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, created_at DESC LIMIT 1').get(subjectId, book, section);
+    const row: any = this.db.prepare("SELECT id, subject_id, book, section, status, created_at FROM material_slices WHERE subject_id = ? AND book = ? AND section = ? ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, created_at DESC LIMIT 1").get(subjectId, book, section);
     return row ? { id: row.id, subjectId: row.subject_id, book: row.book, section: row.section, status: row.status as SliceStatus, createdAt: row.created_at } : null;
   }
   createSlice(slice: MaterialSlice & { subjectId: string; createdAt: string }): void {

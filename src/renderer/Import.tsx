@@ -70,7 +70,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
           difficulty: c.difficulty,
           hasFigure: c.hasFigure,
           fromAnswers: c.solutionFromAnswers,
-          profile: c.profile,
+          profile: c.profile ?? null,
         })),
       );
     } catch (e) {

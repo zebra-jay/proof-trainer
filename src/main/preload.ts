@@ -24,6 +24,8 @@ const METHODS: Array<keyof Api> = [
   'finishAttempt',
   'pickPdf',
   'previewImport',
+  'previewProblemJson',
+  'commitProblemJson',
   'commitImport',
 ];
 

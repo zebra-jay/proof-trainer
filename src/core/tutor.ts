@@ -160,7 +160,7 @@ export function learnerSummary(skills: SkillState[], recent: Array<{ technique: 
   const lines: string[] = [];
   for (const s of skills) {
     const tail = s.recent.length ? ` (recent: ${s.recent.join(', ')})` : '';
-    lines.push(`- ${techniqueLabel(s.technique)}: level ${s.level}/5${tail}`);
+    lines.push(`- ${techniqueLabelFor(s.technique)}: level ${s.level}/5${tail}`);
   }
   const errs = recent.filter((r) => r.errorType).slice(-5);
   if (errs.length) lines.push(`- Recent error types: ${errs.map((e) => e.errorType).join(', ')}`);

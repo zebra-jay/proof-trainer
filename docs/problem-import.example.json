@@ -1,0 +1,26 @@
+{
+  "format": "proof-trainer-problems",
+  "version": 1,
+  "book": "Linear Algebra Done Right",
+  "subjectId": "linear_algebra",
+  "section": "1.A: R^n and C^n",
+  "problems": [
+    {
+      "number": "1.A.1",
+      "statement": "Prove that the additive identity in a vector space is unique.",
+      "solution": "Suppose 0 and 0' are both additive identities. Then 0 = 0 + 0' = 0'.",
+      "techniques": ["la_vector_spaces"],
+      "profile": {
+        "difficulty": 12,
+        "solutionSteps": 2,
+        "solutionWords": 18,
+        "argumentTypes": ["direct"],
+        "theorems": ["Uniqueness of the additive identity"],
+        "skills": ["Apply the vector-space axioms"],
+        "prerequisites": ["Basic field and set notation"],
+        "confidence": "high",
+        "rationale": "A short direct argument from the identity axiom."
+      }
+    }
+  ]
+}

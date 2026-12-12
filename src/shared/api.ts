@@ -1,3 +1,4 @@
+import type { Candidate } from '../core/importer';
 import type { ChatMessage, ErrorType, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem, SkillState, Trust, Verdict } from './types';
 
 export interface Settings {
@@ -70,6 +71,32 @@ export interface AttemptView {
   tutorOnline: boolean;
 }
 
+export interface PickedPdf {
+  name: string;
+  pages: number;
+}
+
+export interface ImportRequest {
+  book: string;
+  from: number;
+  to: number;
+  answersFrom?: number;
+  answersTo?: number;
+}
+
+export interface ImportPreview {
+  book: string;
+  candidates: Candidate[];
+  warnings: string[];
+  matchedAnswers: number;
+  skippedDuplicates: number;
+}
+
+export interface ImportCommitResult {
+  added: number;
+  skipped: number;
+}
+
 export interface FinishResult {
   outcome: Outcome | null;
   errorType: ErrorType | null;
@@ -95,6 +122,9 @@ export interface Api {
   pollStuck(attemptId: string): Promise<AttemptView>;
   submitSolution(attemptId: string, text: string, selfGrade: Outcome): Promise<AttemptView>;
   finishAttempt(attemptId: string, errorType: ErrorType | null, disputed: boolean): Promise<FinishResult>;
+  pickPdf(): Promise<PickedPdf | null>;
+  previewImport(req: ImportRequest): Promise<ImportPreview>;
+  commitImport(book: string, items: NewProblem[]): Promise<ImportCommitResult>;
 }
 
 export const API_METHODS: Array<keyof Api> = [
@@ -111,4 +141,7 @@ export const API_METHODS: Array<keyof Api> = [
   'pollStuck',
   'submitSolution',
   'finishAttempt',
+  'pickPdf',
+  'previewImport',
+  'commitImport',
 ];

@@ -1,6 +1,10 @@
+export type LlmBlock =
+  | { type: 'text'; text: string }
+  | { type: 'document'; source: { type: 'base64'; media_type: 'application/pdf'; data: string } };
+
 export interface LlmRequest {
   system: string;
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  messages: Array<{ role: 'user' | 'assistant'; content: string | LlmBlock[] }>;
   maxTokens: number;
 }
 export type LlmFn = (req: LlmRequest) => Promise<string>;
@@ -19,7 +23,8 @@ export function claudeClient(getConfig: () => LlmConfig, fetchFn: typeof fetch =
     if (!apiKey) throw new LlmError('No API key set. Add one in Settings.');
     let res: Response;
     try {
-      res = await fetchFn('https://api.anthropic.com/v1/messages', {
+      const base = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '');
+      res = await fetchFn(`${base}/v1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify({ model, max_tokens: req.maxTokens, system: req.system, messages: req.messages }),

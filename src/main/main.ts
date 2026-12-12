@@ -1,8 +1,10 @@
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { API_METHODS, type Api } from '../shared/api';
 import { openDb, Store } from './db';
 import { claudeClient } from './llm';
+import { PdfImporter } from './pdfimport';
 import { DEFAULTS, Trainer } from './trainer';
 
 const KEY_SETTING = 'apiKeyEnc';
@@ -51,7 +53,19 @@ function createWindow(): void {
 app.whenReady().then(() => {
   const store = new Store(openDb(path.join(app.getPath('userData'), 'proof-trainer.db')));
   const llm = claudeClient(() => ({ apiKey: readKey(store), model: store.getSetting('model') ?? DEFAULTS.model }));
-  const trainer = new Trainer({ store, llm, hasApiKey: () => !!readKey(store) });
+  const hasApiKey = () => !!readKey(store);
+  const importer = new PdfImporter({
+    llm,
+    hasApiKey,
+    readFile,
+    choosePdf: async () => {
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      const r = await dialog.showOpenDialog(win, { title: 'Choose a textbook PDF', properties: ['openFile'], filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
+    },
+    existingNumbers: (book) => store.allProblems().filter((p) => p.book.trim().toLowerCase() === book.trim().toLowerCase()).map((p) => p.number),
+  });
+  const trainer = new Trainer({ store, llm, hasApiKey, importer });
 
   for (const name of API_METHODS) {
     ipcMain.handle(`api:${name}`, async (_e, ...args: unknown[]) => {

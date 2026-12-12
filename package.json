@@ -1,6 +1,6 @@
 {
   "name": "proof-trainer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local Socratic tutor for proof-based math with spaced repetition",
   "main": "dist/main/main.js",
   "private": true,
@@ -70,7 +70,8 @@
     }
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0"
+    "better-sqlite3": "^13.2.0",
+    "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

@@ -1,0 +1,173 @@
+import React, { useState } from 'react';
+import type { ImportPreview, PickedPdf } from '../shared/api';
+import { TECHNIQUES } from '../shared/techniques';
+import { MathText } from './Math';
+
+const clean = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
+interface Row {
+  include: boolean;
+  number: string;
+  statement: string;
+  solution: string;
+  technique: string;
+  difficulty: number;
+  hasFigure: boolean;
+  fromAnswers: boolean;
+}
+
+export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'library') => void }) {
+  const [pdf, setPdf] = useState<PickedPdf | null>(null);
+  const [book, setBook] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [aFrom, setAFrom] = useState('');
+  const [aTo, setATo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function choose() {
+    setError(null);
+    setDone(null);
+    try {
+      const p = await window.api.pickPdf();
+      if (p) {
+        setPdf(p);
+        setPreview(null);
+        setRows([]);
+        if (!book) setBook(p.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '));
+      }
+    } catch (e) {
+      setError(clean(e));
+    }
+  }
+
+  async function extract() {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      const hasAnswers = aFrom.trim() !== '' || aTo.trim() !== '';
+      const p = await window.api.previewImport({
+        book,
+        from: Number(from),
+        to: Number(to),
+        ...(hasAnswers ? { answersFrom: Number(aFrom), answersTo: Number(aTo) } : {}),
+      });
+      setPreview(p);
+      setRows(
+        p.candidates.map((c) => ({
+          include: !c.hasFigure,
+          number: c.number,
+          statement: c.statement,
+          solution: c.solution ?? '',
+          technique: c.techniques[0] ?? 'subgroup_test',
+          difficulty: c.difficulty,
+          hasFigure: c.hasFigure,
+          fromAnswers: c.solutionFromAnswers,
+        })),
+      );
+    } catch (e) {
+      setError(clean(e));
+      setPreview(null);
+    }
+    setBusy(false);
+  }
+
+  const patch = (i: number, p: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  const chosen = rows.filter((r) => r.include);
+
+  async function add() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await window.api.commitImport(
+        book,
+        chosen.map((c) => ({ book, number: c.number, statement: c.statement, solution: c.solution.trim() || null, techniques: [c.technique], difficulty: c.difficulty })),
+      );
+      setDone(`Added ${r.added} problems${r.skipped ? `, skipped ${r.skipped} already in the library` : ''}.`);
+      setPreview(null);
+      setRows([]);
+      onChange();
+    } catch (e) {
+      setError(clean(e));
+    }
+    setBusy(false);
+  }
+
+  const ready = !!pdf && book.trim() && Number(from) >= 1 && Number(to) >= Number(from);
+
+  return (
+    <>
+      <h1>Import</h1>
+      <p className="sub">One section at a time: at most 25 pages per import. Page numbers are the PDF viewer’s, not the printed ones. You review everything before it is added.</p>
+
+      <div className="card">
+        <div className="row">
+          <button className="btn" onClick={choose} disabled={busy}>{pdf ? 'Choose a different PDF' : 'Choose a PDF'}</button>
+          {pdf && <span>{pdf.name} · {pdf.pages} pages</span>}
+        </div>
+        {pdf && (
+          <>
+            <label>Book name (problems are grouped by this)</label>
+            <input value={book} onChange={(e) => setBook(e.target.value)} />
+            <div className="row">
+              <div style={{ width: 150 }}><label>Problem pages: from</label><input type="number" min={1} value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+              <div style={{ width: 150 }}><label>to</label><input type="number" min={1} value={to} onChange={(e) => setTo(e.target.value)} /></div>
+              <div style={{ width: 170 }}><label>Answer pages: from (optional)</label><input type="number" min={1} value={aFrom} onChange={(e) => setAFrom(e.target.value)} /></div>
+              <div style={{ width: 150 }}><label>to</label><input type="number" min={1} value={aTo} onChange={(e) => setATo(e.target.value)} /></div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <button className="btn" disabled={busy || !ready} onClick={extract}>{busy && !preview ? 'Reading the pages…' : 'Extract problems'}</button>
+            </div>
+          </>
+        )}
+        {error && <div className="err">{error}</div>}
+        {done && (
+          <div style={{ marginTop: 10 }}>
+            {done} <button className="btn ghost small" onClick={() => goTo('library')}>Open Library</button>
+          </div>
+        )}
+      </div>
+
+      {preview && (
+        <>
+          {preview.warnings.map((w, i) => <div className="note" key={i}>{w}</div>)}
+          <h2>{rows.length} found · {chosen.length} selected</h2>
+          <p className="sub">Check the statements, fix any transcription errors, and set the technique. Problems without a solution can only be self-graded.</p>
+          {rows.map((r, i) => (
+            <div className="card" key={r.number + i}>
+              <div className="row">
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, color: 'var(--ink)' }}>
+                  <input type="checkbox" style={{ width: 'auto' }} checked={r.include} onChange={(e) => patch(i, { include: e.target.checked })} />
+                  <strong>{preview.book} {r.number}</strong>
+                </label>
+                {r.hasFigure && <span className="pill">needs figure</span>}
+                {r.solution ? <span className="pill">{r.fromAnswers ? 'solution from answers' : 'has solution'}</span> : <span className="pill">no solution</span>}
+                <span className="grow" />
+                <select style={{ width: 'auto' }} value={r.technique} onChange={(e) => patch(i, { technique: e.target.value })}>
+                  {TECHNIQUES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+                <select style={{ width: 'auto' }} value={r.difficulty} onChange={(e) => patch(i, { difficulty: Number(e.target.value) })}>
+                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>difficulty {n}</option>)}
+                </select>
+              </div>
+              <div className="statement" style={{ margin: '8px 0' }}><MathText text={r.statement} /></div>
+              <details>
+                <summary className="sub" style={{ cursor: 'pointer' }}>Edit text</summary>
+                <label>Statement</label>
+                <textarea value={r.statement} onChange={(e) => patch(i, { statement: e.target.value })} />
+                <label>Solution</label>
+                <textarea value={r.solution} onChange={(e) => patch(i, { solution: e.target.value })} />
+              </details>
+            </div>
+          ))}
+          <button className="btn" disabled={busy || chosen.length === 0} onClick={add}>{busy ? 'Adding…' : `Add ${chosen.length} to library`}</button>
+        </>
+      )}
+    </>
+  );
+}

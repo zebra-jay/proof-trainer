@@ -207,8 +207,9 @@ Daily minutes, slice cap, API key, model name, coding quota on/off.
 
 1. **M1 (usable core)**: app shell, SQLite, manual problem entry, FSRS,
    daily budget, session flow with tutor chat and hint ladder.
-2. **M2 (import)**: PDF page range import, answer matching, reference-proof
-   double check, slice review screen.
+2. **M2 (import)**: PDF page range import, answer matching, slice review
+   screen. Done in v0.2.0. The reference-proof double check for problems
+   without a book solution is not built yet; they are self-graded only.
 3. **M3 (control)**: slice cap, ladder, interleaving, fading, calibration.
 4. **M4 (release)**: GitHub Actions installers for all three platforms.
 5. **Later**: coding item type, Lean checking for a subset, more subjects.

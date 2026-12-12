@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { TodayInfo, Settings } from '../shared/api';
 import { Today } from './Today';
 import { Library } from './Library';
+import { Import } from './Import';
 import { SettingsView } from './SettingsView';
 import { Session } from './Session';
 
-type Tab = 'today' | 'library' | 'settings';
+type Tab = 'today' | 'library' | 'import' | 'settings';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
@@ -49,7 +50,7 @@ export function App() {
     <div className="app">
       <div className="nav">
         <span className="brand">Proof Trainer</span>
-        {(['today', 'library', 'settings'] as Tab[]).map((t) => (
+        {(['today', 'library', 'import', 'settings'] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -60,6 +61,7 @@ export function App() {
           {error && <div className="err">{error}</div>}
           {tab === 'today' && <Today today={today} settings={settings} onStart={() => setSession(true)} goTo={setTab} />}
           {tab === 'library' && <Library onChange={refresh} />}
+          {tab === 'import' && <Import onChange={refresh} goTo={setTab} />}
           {tab === 'settings' && <SettingsView settings={settings} onSaved={refresh} />}
         </div>
       </div>

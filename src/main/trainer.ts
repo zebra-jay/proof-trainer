@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AttemptView, FinishResult, ProblemSummary, Settings, SettingsPatch, TodayInfo, UpcomingItem,
+  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemSummary, Settings, SettingsPatch, TodayInfo, UpcomingItem,
 } from '../shared/api';
 import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
 import { TECHNIQUES, techniqueLabel } from '../shared/techniques';
@@ -11,7 +11,9 @@ import { autoEscalate, HINT_NAMES, nextHintLevel, sessionDone, shouldSwitchToWor
 import {
   buildJudgeUser, buildTutorSystem, canIssueVerdict, capConfidence, JUDGE_SYSTEM, learnerSummary, parseVerdict,
 } from '../core/tutor';
+import { MAX_PROBLEMS_PER_IMPORT, normalizeNumber } from '../core/importer';
 import type { AttemptRow, Store } from './db';
+import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
 
 export const DEFAULTS = { model: 'claude-sonnet-5-5', budgetMinutes: 60, stuckCapMinutes: 15 };
@@ -23,6 +25,7 @@ export interface TrainerDeps {
   llm: LlmFn;
   hasApiKey: () => boolean;
   now?: () => Date;
+  importer?: PdfImporter;
 }
 
 export function localDate(d: Date): string {
@@ -108,6 +111,48 @@ export class Trainer {
   }
   async deleteProblem(id: string): Promise<void> {
     this.store.deleteProblem(id);
+  }
+
+  // ---- PDF import ----
+  private importer(): PdfImporter {
+    if (!this.deps.importer) throw new Error('Import is not available.');
+    return this.deps.importer;
+  }
+  async pickPdf(): Promise<PickedPdf | null> {
+    return this.importer().pickPdf();
+  }
+  async previewImport(req: ImportRequest): Promise<ImportPreview> {
+    return this.importer().preview(req);
+  }
+  /** Add reviewed problems in one transaction. Problems whose number is already in the book are skipped. */
+  async commitImport(book: string, items: NewProblem[]): Promise<ImportCommitResult> {
+    const b = book.trim();
+    if (!b) throw new Error('Book name is required.');
+    if (items.length === 0) throw new Error('Nothing selected to add.');
+    if (items.length > MAX_PROBLEMS_PER_IMPORT) throw new Error(`At most ${MAX_PROBLEMS_PER_IMPORT} problems per import.`);
+    const known = new Set(TECHNIQUES.map((t) => t.id));
+    const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
+    const toAdd: Problem[] = [];
+    let skipped = 0;
+    for (const it of items) {
+      const number = it.number.trim();
+      const statement = it.statement.trim();
+      if (!number || !statement) throw new Error('Every problem needs a number and a statement.');
+      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t))) throw new Error(`Problem ${number}: pick a technique.`);
+      const key = normalizeNumber(number);
+      if (have.has(key)) {
+        skipped++;
+        continue;
+      }
+      have.add(key);
+      const solution = it.solution && it.solution.trim() ? it.solution.trim() : null;
+      toAdd.push({
+        id: randomUUID(), book: b, number, statement, solution, trust: solution ? 'book' : 'none', techniques: it.techniques,
+        difficulty: Math.min(5, Math.max(1, Math.round(it.difficulty))), createdAt: this.now().toISOString(),
+      });
+    }
+    this.store.db.transaction(() => toAdd.forEach((p) => this.store.insertProblem(p)))();
+    return { added: toAdd.length, skipped };
   }
 
   // ---- today's session ----

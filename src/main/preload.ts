@@ -17,6 +17,9 @@ const METHODS: Array<keyof Api> = [
   'pollStuck',
   'submitSolution',
   'finishAttempt',
+  'pickPdf',
+  'previewImport',
+  'commitImport',
 ];
 
 const api = Object.fromEntries(METHODS.map((m) => [m, (...args: unknown[]) => ipcRenderer.invoke(`api:${m}`, ...args)]));

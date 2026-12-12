@@ -1,7 +1,9 @@
 import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
 import type { ChatMessage, ErrorType, HintLevel, ItemMode, Outcome, Phase, Problem, QueueItem, SkillState, Trust, Verdict } from '../shared/types';
 import type { ProblemState, StoredCard } from '../core/scheduler';
-import type { SubjectDefinition } from '../shared/subjects';
+import { subjectForTechnique, type SubjectDefinition } from '../shared/subjects';
+import { MAX_ACTIVE_SLICES, type MaterialSlice, type SliceStatus } from '../core/materials';
 
 export type DB = Database.Database;
 
@@ -9,10 +11,11 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS custom_subjects (id TEXT PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS custom_techniques (id TEXT PRIMARY KEY, subject_id TEXT NOT NULL REFERENCES custom_subjects(id) ON DELETE CASCADE, label TEXT NOT NULL, UNIQUE(subject_id, label));
+CREATE TABLE IF NOT EXISTS material_slices (id TEXT PRIMARY KEY, subject_id TEXT NOT NULL, book TEXT NOT NULL, section TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','active','stable','retired')), created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS problems (
   id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
   solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL,
-  profile_json TEXT
+  profile_json TEXT, slice_id TEXT
 );
 CREATE TABLE IF NOT EXISTS problem_state (
   problem_id TEXT PRIMARY KEY, card TEXT, mode TEXT NOT NULL, last_outcome TEXT, last_attempt_at TEXT, attempts INTEGER NOT NULL
@@ -40,8 +43,34 @@ export function openDb(path: string): DB {
   db.exec(SCHEMA);
   // Additive migration: preserve every existing problem and all learner history.
   const columns = db.prepare('PRAGMA table_info(problems)').all() as Array<{ name: string }>;
-  if (!columns.some((column) => column.name === 'profile_json')) {
-    db.exec('ALTER TABLE problems ADD COLUMN profile_json TEXT');
+  if (!columns.some((column) => column.name === 'profile_json')) db.exec('ALTER TABLE problems ADD COLUMN profile_json TEXT');
+  const needsSliceMigration = !columns.some((column) => column.name === 'slice_id');
+  if (needsSliceMigration) {
+    db.exec('ALTER TABLE problems ADD COLUMN slice_id TEXT');
+    const rows = db.prepare('SELECT id, book, techniques, created_at FROM problems ORDER BY created_at, rowid').all() as Array<{ id: string; book: string; techniques: string; created_at: string }>;
+    const custom = db.prepare('SELECT subject_id FROM custom_techniques WHERE id = ?');
+    const groups = new Map<string, { book: string; subjectId: string; ids: string[]; createdAt: string }>();
+    for (const row of rows) {
+      const primary = (JSON.parse(row.techniques) as string[])[0] ?? 'subgroup_test';
+      const subjectId = subjectForTechnique(primary)?.id ?? (custom.get(primary) as { subject_id: string } | undefined)?.subject_id ?? 'abstract_algebra';
+      const key = subjectId + '\\u0000' + row.book;
+      const group = groups.get(key) ?? { book: row.book, subjectId, ids: [], createdAt: row.created_at };
+      group.ids.push(row.id);
+      groups.set(key, group);
+    }
+    let active = 0;
+    const migrate = db.transaction(() => {
+      const addSlice = db.prepare('INSERT INTO material_slices(id, subject_id, book, section, status, created_at) VALUES(?,?,?,?,?,?)');
+      const assign = db.prepare('UPDATE problems SET slice_id = ? WHERE id = ?');
+      for (const group of groups.values()) {
+        const id = randomUUID();
+        const status: SliceStatus = active < MAX_ACTIVE_SLICES ? 'active' : 'queued';
+        if (status === 'active') active++;
+        addSlice.run(id, group.subjectId, group.book, 'Existing material', status, group.createdAt);
+        for (const problemId of group.ids) assign.run(id, problemId);
+      }
+    });
+    migrate();
   }
   return db;
 }
@@ -106,13 +135,13 @@ export class Store {
     return {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
       trust: r.trust as Trust, techniques: JSON.parse(r.techniques), difficulty: r.difficulty, createdAt: r.created_at,
-      profile: json(r.profile_json),
+      profile: json(r.profile_json), sliceId: r.slice_id ?? null,
     };
   }
   insertProblem(p: Problem): void {
     this.db
-      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt, p.profile ? JSON.stringify(p.profile) : null);
+      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt, p.profile ? JSON.stringify(p.profile) : null, p.sliceId ?? null);
   }
   getProblem(id: string): Problem | null {
     const r = this.db.prepare('SELECT * FROM problems WHERE id = ?').get(id);

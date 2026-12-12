@@ -131,6 +131,35 @@ export class Store {
     insert(subject);
   }
 
+  listSlices(): Array<MaterialSlice & { subjectId: string; createdAt: string }> {
+    return this.db.prepare('SELECT id, subject_id, book, section, status, created_at FROM material_slices ORDER BY created_at, rowid')
+      .all().map((row: any) => ({ id: row.id, subjectId: row.subject_id, book: row.book, section: row.section, status: row.status as SliceStatus, createdAt: row.created_at }));
+  }
+  getSlice(id: string): (MaterialSlice & { subjectId: string; createdAt: string }) | null {
+    const row: any = this.db.prepare('SELECT id, subject_id, book, section, status, created_at FROM material_slices WHERE id = ?').get(id);
+    return row ? { id: row.id, subjectId: row.subject_id, book: row.book, section: row.section, status: row.status as SliceStatus, createdAt: row.created_at } : null;
+  }
+  findSlice(subjectId: string, book: string, section: string): (MaterialSlice & { subjectId: string; createdAt: string }) | null {
+    const row: any = this.db.prepare('SELECT id, subject_id, book, section, status, created_at FROM material_slices WHERE subject_id = ? AND book = ? AND section = ? ORDER BY created_at LIMIT 1').get(subjectId, book, section);
+    return row ? { id: row.id, subjectId: row.subject_id, book: row.book, section: row.section, status: row.status as SliceStatus, createdAt: row.created_at } : null;
+  }
+  createSlice(slice: MaterialSlice & { subjectId: string; createdAt: string }): void {
+    this.db.prepare('INSERT INTO material_slices(id, subject_id, book, section, status, created_at) VALUES(?,?,?,?,?,?)')
+      .run(slice.id, slice.subjectId, slice.book, slice.section, slice.status, slice.createdAt);
+  }
+  setSliceStatus(id: string, status: SliceStatus): void {
+    this.db.prepare('UPDATE material_slices SET status = ? WHERE id = ?').run(status, id);
+  }
+  activeSliceCount(): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM material_slices WHERE status = 'active'").get() as { n: number }).n;
+  }
+  problemsInSlice(id: string): Problem[] {
+    return this.db.prepare('SELECT * FROM problems WHERE slice_id = ? ORDER BY created_at, rowid').all().map((row) => this.toProblem(row));
+  }
+  deleteEmptySlice(id: string): void {
+    this.db.prepare('DELETE FROM material_slices WHERE id = ? AND NOT EXISTS (SELECT 1 FROM problems WHERE slice_id = ?)').run(id, id);
+  }
+
   private toProblem(r: any): Problem {
     return {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
@@ -155,7 +184,9 @@ export class Store {
       this.db.prepare('DELETE FROM messages WHERE attempt_id IN (SELECT id FROM attempts WHERE problem_id = ?)').run(problemId);
       this.db.prepare('DELETE FROM attempts WHERE problem_id = ?').run(problemId);
       this.db.prepare('DELETE FROM problem_state WHERE problem_id = ?').run(problemId);
+      const sliceId = (this.db.prepare('SELECT slice_id FROM problems WHERE id = ?').get(problemId) as { slice_id: string | null } | undefined)?.slice_id;
       this.db.prepare('DELETE FROM problems WHERE id = ?').run(problemId);
+      if (sliceId) this.deleteEmptySlice(sliceId);
       const sessions = this.db.prepare('SELECT date, queue FROM sessions').all() as Array<{ date: string; queue: string }>;
       const update = this.db.prepare('UPDATE sessions SET queue = ? WHERE date = ?');
       for (const session of sessions) {
@@ -231,6 +262,10 @@ export class Store {
       solution_text=?, self_grade=?, verdict=?, verdict_withheld=?, outcome=?, error_type=?, disputed=?, calibration=? WHERE id=?`)
       .run(a.lastProgressAt, a.endedAt, a.activeSeconds, a.hintLevel, a.phase, a.planTechnique, a.planText, a.solutionText, a.selfGrade,
         a.verdict ? JSON.stringify(a.verdict) : null, a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration, a.id);
+  }
+  lastFinishedAttemptForProblem(problemId: string): AttemptRow | null {
+    const row = this.db.prepare("SELECT * FROM attempts WHERE problem_id = ? AND phase = 'done' ORDER BY ended_at DESC LIMIT 1").get(problemId);
+    return row ? this.toAttempt(row) : null;
   }
   getAttempt(id: string): AttemptRow | null {
     const r = this.db.prepare('SELECT * FROM attempts WHERE id = ?').get(id);

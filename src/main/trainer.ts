@@ -1,14 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemFilePreview, ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
+  AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemFilePreview,
+  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
 } from '../shared/api';
-import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
+import type {
+  ErrorType, ExerciseFormat, NewProblem, Outcome, Problem, QueueItem, QueueSelectionReason, SessionMixSummary, Verdict,
+} from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { activateSlice as activateMaterialSlice, retireSlice as retireMaterialSlice, MAX_ACTIVE_SLICES } from '../core/materials';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
 import { applyOutcome, newSkill } from '../core/ladder';
 import { offlineHint } from '../core/offline';
-import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
+import {
+  canonicalStatementKey, findDuplicateProblem, inferExerciseFormat, mergeProblemSources, problemSources, problemTopics,
+} from '../core/pool';
+import { buildPortfolioQueue, reviewCard, type ProblemState } from '../core/scheduler';
 import { autoEscalate, HINT_NAMES, nextHintLevel, sessionDone, shouldSwitchToWorkedExamples } from '../core/session';
 import {
   buildJudgeUser, buildTutorSystem, canIssueVerdict, capConfidence, JUDGE_SYSTEM, learnerSummary, parseVerdict,
@@ -20,7 +26,6 @@ import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
 
 export const DEFAULTS = { model: 'claude-sonnet-5-5', budgetMinutes: 60, stuckCapMinutes: 15 };
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_ACTIVE_GAP_SECONDS = 300;
 
 export interface TrainerDeps {
@@ -50,7 +55,6 @@ function seeded(seed: string): () => number {
 }
 
 const itemKey = (i: { problemId: string; mode: string }): string => `${i.problemId}|${i.mode}`;
-
 
 export class Trainer {
   private store: Store;
@@ -193,6 +197,9 @@ export class Trainer {
       trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null, profile: p.profile ?? null,
       subjectId: this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
       sliceId: p.sliceId ?? null, sliceStatus: p.sliceId ? this.store.getSlice(p.sliceId)?.status ?? null : null,
+      format: inferExerciseFormat(p),
+      topics: problemTopics(p),
+      sources: problemSources(p),
     };
   }
   async listProblems(): Promise<ProblemSummary[]> {
@@ -208,9 +215,15 @@ export class Trainer {
     const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
     const subjectId = this.subjectForTechnique(np.techniques[0])!.id;
     const slice = this.manualSlice(subjectId, book);
+    const format = np.format ?? inferExerciseFormat({ format: np.format, statement, profile: np.profile ?? null });
     const p: Problem = {
       id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
       difficulty: Math.min(5, Math.max(1, Math.round(np.difficulty))), createdAt: this.now().toISOString(), profile: np.profile ?? null, sliceId: slice.id,
+      format,
+      topics: np.topics?.length ? np.topics : undefined,
+      canonicalKey: canonicalStatementKey(statement),
+      templateGroup: np.templateGroup ?? null,
+      sources: [{ book, section: 'Manual entries', number }],
     };
     this.store.insertProblem(p);
     return this.summarize(p);
@@ -220,7 +233,7 @@ export class Trainer {
     this.activateNextQueuedSlice();
   }
 
-  // ---- PDF import ----
+  // ---- PDF & JSON import ----
   private importer(): PdfImporter {
     if (!this.deps.importer) throw new Error('Import is not available.');
     return this.deps.importer;
@@ -243,21 +256,55 @@ export class Trainer {
 
   async commitProblemJson(raw: string): Promise<ImportCommitResult> {
     const pack = parseProblemFile(raw, this.subjects());
-    const existing = new Set(this.store.allProblems()
-      .filter((problem) => problem.book.trim().toLowerCase() === pack.book.toLowerCase())
-      .map((problem) => normalizeNumber(problem.number)));
-    const fresh = pack.problems.filter((problem) => !existing.has(normalizeNumber(problem.number)));
-    const skipped = pack.problems.length - fresh.length;
-    if (fresh.length === 0) return { added: 0, skipped, sliceId: null, sliceStatus: null };
+    const existingProblems = this.store.allProblems();
+    const existingByBook = new Set(
+      existingProblems
+        .filter((problem) => problem.book.trim().toLowerCase() === pack.book.toLowerCase())
+        .map((problem) => normalizeNumber(problem.number)),
+    );
+
+    const fresh: NewProblem[] = [];
+    let skipped = 0;
+    let mergedSources = 0;
+
+    for (const problem of pack.problems) {
+      if (existingByBook.has(normalizeNumber(problem.number))) {
+        skipped++;
+        continue;
+      }
+      const dup = findDuplicateProblem(problem.statement, existingProblems);
+      if (dup) {
+        const nextSources = mergeProblemSources(problemSources(dup), {
+          book: pack.book,
+          section: pack.section,
+          number: problem.number,
+        });
+        this.store.updateProblemSources(dup.id, nextSources);
+        dup.sources = nextSources;
+        skipped++;
+        mergedSources++;
+        continue;
+      }
+      fresh.push(problem);
+    }
+
+    if (fresh.length === 0) return { added: 0, skipped, mergedSources, sliceId: null, sliceStatus: null };
     const slice = this.createSlice(pack.subjectId, pack.book, pack.section);
     const now = this.now().toISOString();
     const problems: Problem[] = fresh.map((problem) => ({
-      ...problem, id: randomUUID(), trust: problem.solution ? 'book' : 'none',
-      createdAt: now, sliceId: slice.id,
+      ...problem,
+      id: randomUUID(),
+      trust: problem.solution ? 'book' : 'none',
+      createdAt: now,
+      sliceId: slice.id,
+      format: problem.format ?? inferExerciseFormat({ format: problem.format, statement: problem.statement, profile: problem.profile ?? null }),
+      canonicalKey: canonicalStatementKey(problem.statement),
+      sources: [{ book: pack.book, section: pack.section, number: problem.number }],
     }));
     this.store.db.transaction(() => problems.forEach((problem) => this.store.insertProblem(problem)))();
-    return { added: problems.length, skipped, sliceId: slice.id, sliceStatus: slice.status };
+    return { added: problems.length, skipped, mergedSources, sliceId: slice.id, sliceStatus: slice.status };
   }
+
   /** Add reviewed problems in one transaction. Problems whose number is already in the book are skipped. */
   async commitImport(book: string, items: NewProblem[], section = 'Imported section'): Promise<ImportCommitResult> {
     const b = book.trim();
@@ -266,6 +313,7 @@ export class Trainer {
     if (items.length > MAX_PROBLEMS_PER_IMPORT) throw new Error(`At most ${MAX_PROBLEMS_PER_IMPORT} problems per import.`);
     const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
     const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
+    const cleanSection = section.trim() || 'Imported section';
     const toAdd: Problem[] = [];
     let firstSubjectId: string | null = null;
     let skipped = 0;
@@ -287,11 +335,16 @@ export class Trainer {
       toAdd.push({
         id: randomUUID(), book: b, number, statement, solution, trust: solution ? 'book' : 'none', techniques: it.techniques,
         difficulty: Math.min(5, Math.max(1, Math.round(it.difficulty))), createdAt: this.now().toISOString(), profile: it.profile ?? null,
+        format: it.format ?? inferExerciseFormat({ format: it.format, statement, profile: it.profile ?? null }),
+        topics: it.topics?.length ? it.topics : undefined,
+        canonicalKey: canonicalStatementKey(statement),
+        templateGroup: it.templateGroup ?? null,
+        sources: [{ book: b, section: cleanSection, number }],
       });
     }
     if (toAdd.length === 0) return { added: 0, skipped, sliceId: null, sliceStatus: null };
     if (!firstSubjectId) throw new Error('An import must contain problems from one subject.');
-    const slice = this.createSlice(firstSubjectId, b, section.trim() || 'Imported section');
+    const slice = this.createSlice(firstSubjectId, b, cleanSection);
     for (const problem of toAdd) problem.sliceId = slice.id;
     this.store.db.transaction(() => toAdd.forEach((p) => this.store.insertProblem(p)))();
     return { added: toAdd.length, skipped, sliceId: slice.id, sliceStatus: slice.status };
@@ -302,32 +355,88 @@ export class Trainer {
     return (await this.getSettings()).budgetMinutes;
   }
 
-  private async ensureSession(): Promise<{ date: string; queue: QueueItem[]; switched: boolean }> {
+  private eligiblePoolProblems(): Problem[] {
+    const slices = this.store.listSlices();
+    const activeSliceIds = new Set(slices.filter((slice) => slice.status === 'active').map((slice) => slice.id));
+    const stableSliceIds = new Set(slices.filter((slice) => slice.status === 'stable').map((slice) => slice.id));
+    const states = this.store.allStates();
+    return this.store.allProblems().filter((problem) => {
+      if (!problem.sliceId) return false;
+      if (activeSliceIds.has(problem.sliceId)) return true;
+      return stableSliceIds.has(problem.sliceId) && (states.get(problem.id)?.attempts ?? 0) > 0;
+    });
+  }
+
+  private isProblemInEligiblePool(problem: Problem | null): boolean {
+    if (!problem?.sliceId) return false;
+    const slice = this.store.getSlice(problem.sliceId);
+    if (!slice) return false;
+    if (slice.status === 'active') return true;
+    return slice.status === 'stable' && (this.store.getState(problem.id)?.attempts ?? 0) > 0;
+  }
+
+  private async ensureSession(): Promise<{ date: string; queue: QueueItem[]; switched: boolean; mix: SessionMixSummary }> {
     const now = this.now();
     const date = localDate(now);
     const attempts = this.store.attemptsOn(date);
     const existing = this.store.getSession(date);
     // Until the first attempt starts, the queue is rebuilt so newly added problems show up. The seed keeps it stable.
-    if (existing && attempts.length > 0) return { date, ...existing };
-    const activeSliceIds = new Set(this.store.listSlices().filter((slice) => slice.status === 'active').map((slice) => slice.id));
-    const problems = this.store.allProblems().filter((problem) => !!problem.sliceId && activeSliceIds.has(problem.sliceId));
-    const queue = buildQueue({
-      problems, states: this.store.allStates(), skills: this.store.allSkills(), now, budgetMinutes: await this.budget(),
-      rng: seeded(`${date}:${problems.length}`), attemptedToday: new Set(),
+    if (existing && attempts.length > 0) {
+      return {
+        date,
+        queue: existing.queue,
+        switched: existing.switched,
+        mix: existing.mix ?? this.deriveMix(existing.queue),
+      };
+    }
+    const problems = this.eligiblePoolProblems();
+    const portfolio = buildPortfolioQueue({
+      problems,
+      states: this.store.allStates(),
+      skills: this.store.allSkills(),
+      now,
+      budgetMinutes: await this.budget(),
+      rng: seeded(`${date}:${problems.length}`),
+      attemptedToday: new Set(),
+      labelFor: (id) => this.techniqueLabel(id),
     });
-    this.store.putSession(date, queue, false);
-    return { date, queue, switched: false };
+    this.store.putSession(date, portfolio.queue, false, portfolio.mix);
+    return { date, queue: portfolio.queue, switched: false, mix: portfolio.mix };
+  }
+
+  private deriveMix(queue: QueueItem[]): SessionMixSummary {
+    const topics = new Set<string>();
+    const formats = new Set<ExerciseFormat>();
+    for (const item of queue) {
+      const p = this.store.getProblem(item.problemId);
+      if (!p) continue;
+      for (const t of problemTopics(p)) topics.add(t);
+      formats.add(item.reason?.format ?? inferExerciseFormat(p));
+    }
+    return { topics: [...topics], formats: [...formats], gatedCount: 0 };
   }
 
   private remaining(queue: QueueItem[], attempts: AttemptRow[]): QueueItem[] {
     const done = new Set(attempts.filter((a) => a.phase === 'done').map(itemKey));
-    const activeSliceIds = new Set(this.store.listSlices().filter((slice) => slice.status === 'active').map((slice) => slice.id));
-    return queue.filter((i) => !done.has(itemKey(i)) && !!this.store.getProblem(i.problemId)?.sliceId && activeSliceIds.has(this.store.getProblem(i.problemId)!.sliceId!));
+    return queue.filter((i) => !done.has(itemKey(i)) && this.isProblemInEligiblePool(this.store.getProblem(i.problemId)));
   }
 
   private label(i: QueueItem): string {
     const p = this.store.getProblem(i.problemId);
     return p ? `${p.book} ${p.number}` : 'Unknown problem';
+  }
+
+  private fallbackReason(p: Problem, item: QueueItem): QueueSelectionReason {
+    const format = inferExerciseFormat(p);
+    return {
+      summary: item.mode === 'worked_example'
+        ? 'Worked example from an earlier miss.'
+        : `Scheduled ${item.kind} item in ${this.techniqueLabel(p.techniques[0] ?? '')}.`,
+      reasons: [`Mode: ${item.mode}`],
+      topics: problemTopics(p),
+      format,
+      prerequisitesMet: true,
+    };
   }
 
   async today(): Promise<TodayInfo> {
@@ -338,7 +447,13 @@ export class Trainer {
     const minutesUsed = attempts.reduce((t, a) => t + a.activeSeconds, 0) / 60;
     const budgetMinutes = await this.budget();
     const graded = this.store.recentFinished(20).filter((a) => a.calibration !== null);
-    const upcoming: UpcomingItem[] = rem.slice(0, 3).map((i) => ({ problemId: i.problemId, label: this.label(i), kind: i.kind, mode: i.mode }));
+    const upcoming: UpcomingItem[] = rem.slice(0, 3).map((i) => {
+      const p = this.store.getProblem(i.problemId);
+      const format = p ? (i.reason?.format ?? inferExerciseFormat(p)) : 'full_proof';
+      const topics = p ? problemTopics(p) : [];
+      const reason = i.reason ?? (p ? this.fallbackReason(p, i) : undefined);
+      return { problemId: i.problemId, label: this.label(i), kind: i.kind, mode: i.mode, format, topics, reason };
+    });
     return {
       budgetMinutes,
       minutesUsed: Math.round(minutesUsed * 10) / 10,
@@ -348,6 +463,7 @@ export class Trainer {
       done: !inProgress && sessionDone({ minutesUsed, budgetMinutes, remainingItems: rem.length }),
       workedExampleMode: s.switched,
       upcoming,
+      sessionMix: s.mix,
       problemCount: this.store.allProblems().length,
       skills: [...this.store.allSkills().values()].sort((a, b) => a.technique.localeCompare(b.technique)),
       overconfidenceRate: graded.length ? graded.filter((a) => a.calibration === 'overconfident').length / graded.length : null,
@@ -413,16 +529,25 @@ export class Trainer {
     const p = this.store.getProblem(a.problemId)!;
     const settings = await this.getSettings();
     const reveal = a.hintLevel >= 4 || a.phase === 'judged' || a.phase === 'done';
+    const session = this.store.getSession(a.sessionDate);
+    const queued = session?.queue.find((item) => item.problemId === a.problemId && item.mode === a.mode);
+    const format = inferExerciseFormat(p);
+    const topics = problemTopics(p);
     return {
       id: a.id,
-      problem: { id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
+      problem: {
+        id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
         subjectId: this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
-        availableTechniques: this.techniquesForSubject(this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra') },
+        availableTechniques: this.techniquesForSubject(this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra'),
+        format,
+        topics,
+      },
       kind: a.kind, mode: a.mode, phase: a.phase, hintLevel: a.hintLevel, maxHintLevel: p.solution ? 4 : 3,
       plan: a.planTechnique ? { technique: a.planTechnique, text: a.planText ?? '' } : null,
       messages: this.store.messages(a.id), startedAt: a.startedAt, stuckCapMinutes: settings.stuckCapMinutes,
       referenceSolution: reveal ? p.solution : null, verdict: a.verdict, verdictWithheld: a.verdictWithheld,
       selfGrade: a.selfGrade, tutorOnline: this.deps.hasApiKey(),
+      selectionReason: queued?.reason ?? this.fallbackReason(p, { problemId: p.id, kind: a.kind, mode: a.mode }),
     };
   }
 
@@ -611,12 +736,13 @@ export class Trainer {
     }
 
     let skillChange: FinishResult['skillChange'] = null;
-    const tech = p.techniques[0];
-    if (tech) {
+    for (const tech of [...new Set(p.techniques)]) {
       const before = this.store.allSkills().get(tech) ?? newSkill(tech);
       const after = applyOutcome(before, outcome);
       this.store.putSkill(after);
-      if (after.level !== before.level) skillChange = { technique: tech, label: this.techniqueLabel(tech), from: before.level, to: after.level };
+      if (!skillChange && after.level !== before.level) {
+        skillChange = { technique: tech, label: this.techniqueLabel(tech), from: before.level, to: after.level };
+      }
     }
 
     // Two misses in a row with the same error type: stop grinding and switch the rest of today to worked examples.
@@ -630,7 +756,7 @@ export class Trainer {
         .filter((x) => x.outcome === 'miss')
         .map((x) => ({ problemId: x.problemId, kind: 'review' as const, mode: 'worked_example' as const }))
         .filter((i) => !kept.some((k) => itemKey(k) === itemKey(i)));
-      this.store.putSession(a.sessionDate, [...kept, ...worked], true);
+      this.store.putSession(a.sessionDate, [...kept, ...worked], true, session.mix);
       switched = true;
     }
 

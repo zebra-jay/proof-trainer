@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ImportPreview, PickedPdf, ProblemFilePreview } from '../shared/api';
 import type { ProblemProfile } from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
+import { formatLabel, inferExerciseFormat } from '../core/pool';
 import { MathText } from './Math';
 
 const clean = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -144,6 +145,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
               <div className="card" key={problem.number}>
                 <div className="row">
                   <strong>{problem.number}</strong>
+                  <span className="pill">{formatLabel(inferExerciseFormat({ format: problem.format, statement: problem.statement, profile: problem.profile }))}</span>
                   <span className="pill">difficulty {problem.profile?.difficulty}/100</span>
                   <span className="pill">{problem.profile?.confidence} confidence</span>
                 </div>
@@ -154,6 +156,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
                 <p className="sub">Skills: {problem.profile?.skills.join('; ') || '—'}</p>
                 <p className="sub">Prerequisites: {problem.profile?.prerequisites.join('; ') || '—'}</p>
                 <p className="sub">Techniques: {subjects.find((subject) => subject.id === jsonPreview.subjectId)?.techniques.filter((technique) => problem.techniques.includes(technique.id)).map((technique) => technique.label).join('; ')}</p>
+                {problem.topics && problem.topics.length > 0 && <p className="sub">Topics: {problem.topics.join('; ')}</p>}
                 <p className="sub">Profile note: {problem.profile?.rationale}</p>
               </div>
             ))}
@@ -161,7 +164,8 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
               setBusy(true); setError(null);
               try {
                 const result = await window.api.commitProblemJson(jsonText!);
-                setDone(`Imported ${result.added} problems; skipped ${result.skipped} duplicates. Slice: ${result.sliceStatus ?? 'not created'}.`);
+                const merged = result.mergedSources ? ` (${result.mergedSources} matched existing exercises and recorded source provenance)` : '';
+                setDone(`Imported ${result.added} problems; skipped ${result.skipped} duplicates${merged}. Slice: ${result.sliceStatus ?? 'not created'}.`);
                 setJsonPreview(null); setJsonText(null); setJsonName(null); onChange();
               } catch (e) { setError(clean(e)); }
               setBusy(false);

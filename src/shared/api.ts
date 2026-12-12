@@ -1,7 +1,10 @@
 import type { Candidate } from '../core/importer';
 import type { SubjectDefinition } from './subjects';
 import type { Technique } from './techniques';
-import type { ChatMessage, ErrorType, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem, ProblemProfile, SkillState, Trust, Verdict } from './types';
+import type {
+  ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem,
+  ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, Trust, Verdict,
+} from './types';
 
 export interface Settings {
   apiKeySet: boolean;
@@ -32,6 +35,9 @@ export interface ProblemSummary {
   subjectId: string;
   sliceId: string | null;
   sliceStatus: 'queued' | 'active' | 'stable' | 'retired' | null;
+  format: ExerciseFormat;
+  topics: string[];
+  sources: ProblemSource[];
 }
 
 export interface UpcomingItem {
@@ -39,6 +45,9 @@ export interface UpcomingItem {
   label: string;
   kind: 'review' | 'core' | 'stretch' | 'new';
   mode: ItemMode;
+  format: ExerciseFormat;
+  topics: string[];
+  reason?: QueueSelectionReason;
 }
 
 export interface TodayInfo {
@@ -50,6 +59,7 @@ export interface TodayInfo {
   done: boolean;
   workedExampleMode: boolean;
   upcoming: UpcomingItem[];
+  sessionMix: SessionMixSummary;
   problemCount: number;
   skills: SkillState[];
   /** Share of the last 20 self-graded attempts where the user graded themselves above the final outcome. */
@@ -58,7 +68,12 @@ export interface TodayInfo {
 
 export interface AttemptView {
   id: string;
-  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'> & { subjectId: string; availableTechniques: Technique[] };
+  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'> & {
+    subjectId: string;
+    availableTechniques: Technique[];
+    format: ExerciseFormat;
+    topics: string[];
+  };
   kind: 'review' | 'core' | 'stretch' | 'new';
   mode: ItemMode;
   phase: Phase;
@@ -75,6 +90,7 @@ export interface AttemptView {
   verdictWithheld: string | null;
   selfGrade: Outcome | null;
   tutorOnline: boolean;
+  selectionReason?: QueueSelectionReason;
 }
 
 export interface ProblemFilePreview {
@@ -112,6 +128,7 @@ export interface ImportPreview {
 export interface ImportCommitResult {
   added: number;
   skipped: number;
+  mergedSources?: number;
   sliceId: string | null;
   sliceStatus: 'queued' | 'active' | 'stable' | 'retired' | null;
 }

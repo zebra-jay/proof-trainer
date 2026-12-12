@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ProblemSummary } from '../shared/api';
+import type { ExerciseFormat } from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
+import { EXERCISE_FORMATS, formatLabel } from '../core/pool';
 import { MathText } from './Math';
 
 export function Library({ onChange }: { onChange: () => void }) {
@@ -15,6 +17,7 @@ export function Library({ onChange }: { onChange: () => void }) {
   const [solution, setSolution] = useState('');
   const [tech, setTech] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState(2);
+  const [format, setFormat] = useState<ExerciseFormat>('full_proof');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -43,7 +46,7 @@ export function Library({ onChange }: { onChange: () => void }) {
 
   async function add() {
     try {
-      await window.api.addProblem({ book, number, statement, solution: solution || null, techniques: tech, difficulty });
+      await window.api.addProblem({ book, number, statement, solution: solution || null, techniques: tech, difficulty, format });
       setNumber('');
       setStatement('');
       setSolution('');
@@ -80,12 +83,18 @@ export function Library({ onChange }: { onChange: () => void }) {
               {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
+          <div style={{ width: 200 }}>
+            <label>Format</label>
+            <select value={format} onChange={(e) => setFormat(e.target.value as ExerciseFormat)}>
+              {EXERCISE_FORMATS.map((f) => <option key={f} value={f}>{formatLabel(f)}</option>)}
+            </select>
+          </div>
         </div>
         <label>Statement</label>
         <textarea value={statement} onChange={(e) => setStatement(e.target.value)} />
         <label>Solution (optional, from the book)</label>
         <textarea value={solution} onChange={(e) => setSolution(e.target.value)} />
-        <label>Techniques (the first one you tick is the primary)</label>
+        <label>Techniques (select all that apply)</label>
         <div className="row">
           {(subjects.find((s) => s.id === subjectId)?.techniques ?? []).map((t) => (
             <label key={t.id} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, color: 'var(--ink)' }}>
@@ -120,6 +129,7 @@ export function Library({ onChange }: { onChange: () => void }) {
           <div className="card" key={p.id}>
             <div className="row">
               <strong className="grow">{p.book} {p.number}</strong>
+              <span className="pill">{formatLabel(p.format)}</span>
               <span className="pill">difficulty {p.difficulty}</span>
               <span className="pill">{p.hasSolution ? 'has solution' : 'no solution'}</span>
               {p.profile && <span className="pill">global difficulty {p.profile.difficulty}/100</span>}
@@ -127,6 +137,11 @@ export function Library({ onChange }: { onChange: () => void }) {
               <button className="btn ghost small" onClick={() => remove(p.id)}>Delete</button>
             </div>
             <div className="statement"><MathText text={p.statement} /></div>
+            {p.sources.length > 1 && (
+              <div className="sub">
+                Also in: {p.sources.slice(1).map((s) => `${s.book} ${s.number}`).join(' · ')}
+              </div>
+            )}
             {p.profile && <div className="sub">{p.profile.argumentTypes.join(', ')} · {p.profile.solutionSteps === null ? 'no reference step count' : p.profile.solutionSteps + ' solution steps'} · {p.profile.confidence} confidence</div>}
             <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{subjects.flatMap((subject) => subject.techniques).find((technique) => technique.id === t)?.label ?? t}</span>)}</div>
           </div>

@@ -4,6 +4,7 @@ import type { ErrorType, Outcome } from '../shared/types';
 import type { Technique } from '../shared/techniques';
 
 import { ERROR_LABELS } from '../core/grading';
+import { formatLabel } from '../core/pool';
 import { HINT_NAMES } from '../core/session';
 import { MathText } from './Math';
 
@@ -71,11 +72,17 @@ export function Session({ onExit }: { onExit: () => void }) {
       <div className="row" style={{ marginBottom: 10 }}>
         <button className="btn ghost small" onClick={onExit}>← Leave (progress is saved)</button>
         <span className="pill">{attempt.mode === 'worked_example' ? 'worked example' : attempt.kind}</span>
+        <span className="pill">{formatLabel(attempt.problem.format)}</span>
         <span className="pill">difficulty {attempt.problem.difficulty}</span>
         <span className="pill">hint level {attempt.hintLevel}: {HINT_NAMES[attempt.hintLevel]}</span>
       </div>
       <div className="card">
         <strong>{attempt.problem.book} {attempt.problem.number}</strong>
+        {attempt.selectionReason && (
+          <p className="sub" style={{ margin: '4px 0 8px', fontSize: 13 }}>
+            Why this problem now: {attempt.selectionReason.summary}
+          </p>
+        )}
         <div className="statement"><MathText text={attempt.problem.statement} /></div>
       </div>
       {error && <div className="err">{error}</div>}

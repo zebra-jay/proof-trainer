@@ -1,9 +1,13 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import type { ChatMessage, ErrorType, HintLevel, ItemMode, Outcome, Phase, Problem, QueueItem, SkillState, Trust, Verdict } from '../shared/types';
+import type {
+  ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, Outcome, Phase, Problem, ProblemSource,
+  QueueItem, SessionMixSummary, SkillState, Trust, Verdict,
+} from '../shared/types';
 import type { ProblemState, StoredCard } from '../core/scheduler';
 import { subjectForTechnique, type SubjectDefinition } from '../shared/subjects';
 import { MAX_ACTIVE_SLICES, type MaterialSlice, type SliceStatus } from '../core/materials';
+import { canonicalStatementKey, inferExerciseFormat, problemSources } from '../core/pool';
 
 export type DB = Database.Database;
 
@@ -15,13 +19,13 @@ CREATE TABLE IF NOT EXISTS material_slices (id TEXT PRIMARY KEY, subject_id TEXT
 CREATE TABLE IF NOT EXISTS problems (
   id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
   solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL,
-  profile_json TEXT, slice_id TEXT
+  profile_json TEXT, slice_id TEXT, format TEXT, topics_json TEXT, canonical_key TEXT, template_group TEXT, sources_json TEXT
 );
 CREATE TABLE IF NOT EXISTS problem_state (
   problem_id TEXT PRIMARY KEY, card TEXT, mode TEXT NOT NULL, last_outcome TEXT, last_attempt_at TEXT, attempts INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS skill_state (technique TEXT PRIMARY KEY, level INTEGER NOT NULL, recent TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions (date TEXT PRIMARY KEY, queue TEXT NOT NULL, switched INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions (date TEXT PRIMARY KEY, queue TEXT NOT NULL, switched INTEGER NOT NULL DEFAULT 0, mix_json TEXT);
 CREATE TABLE IF NOT EXISTS attempts (
   id TEXT PRIMARY KEY, problem_id TEXT NOT NULL, review_of TEXT, kind TEXT NOT NULL, mode TEXT NOT NULL,
   session_date TEXT NOT NULL, started_at TEXT NOT NULL, last_progress_at TEXT NOT NULL, ended_at TEXT,
@@ -41,10 +45,11 @@ export function openDb(path: string): DB {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
-  // Additive migration: preserve every existing problem and all learner history.
+  // Additive migrations: preserve every existing problem and all learner history.
   const columns = db.prepare('PRAGMA table_info(problems)').all() as Array<{ name: string }>;
-  if (!columns.some((column) => column.name === 'profile_json')) db.exec('ALTER TABLE problems ADD COLUMN profile_json TEXT');
-  const needsSliceMigration = !columns.some((column) => column.name === 'slice_id');
+  const hasColumn = (name: string) => columns.some((column) => column.name === name);
+  if (!hasColumn('profile_json')) db.exec('ALTER TABLE problems ADD COLUMN profile_json TEXT');
+  const needsSliceMigration = !hasColumn('slice_id');
   if (needsSliceMigration) {
     db.exec('ALTER TABLE problems ADD COLUMN slice_id TEXT');
     const rows = db.prepare('SELECT id, book, techniques, created_at FROM problems ORDER BY created_at, rowid').all() as Array<{ id: string; book: string; techniques: string; created_at: string }>;
@@ -53,7 +58,7 @@ export function openDb(path: string): DB {
     for (const row of rows) {
       const primary = (JSON.parse(row.techniques) as string[])[0] ?? 'subgroup_test';
       const subjectId = subjectForTechnique(primary)?.id ?? (custom.get(primary) as { subject_id: string } | undefined)?.subject_id ?? 'abstract_algebra';
-      const key = subjectId + '\\u0000' + row.book;
+      const key = subjectId + '\u0000' + row.book;
       const group = groups.get(key) ?? { book: row.book, subjectId, ids: [], createdAt: row.created_at };
       group.ids.push(row.id);
       groups.set(key, group);
@@ -72,6 +77,17 @@ export function openDb(path: string): DB {
     });
     migrate();
   }
+  if (!hasColumn('format')) db.exec('ALTER TABLE problems ADD COLUMN format TEXT');
+  if (!hasColumn('topics_json')) db.exec('ALTER TABLE problems ADD COLUMN topics_json TEXT');
+  if (!hasColumn('canonical_key')) db.exec('ALTER TABLE problems ADD COLUMN canonical_key TEXT');
+  if (!hasColumn('template_group')) db.exec('ALTER TABLE problems ADD COLUMN template_group TEXT');
+  if (!hasColumn('sources_json')) db.exec('ALTER TABLE problems ADD COLUMN sources_json TEXT');
+
+  const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
+  if (!sessionColumns.some((column) => column.name === 'mix_json')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN mix_json TEXT');
+  }
+
   return db;
 }
 
@@ -100,7 +116,7 @@ export interface AttemptRow {
   calibration: 'agree' | 'overconfident' | 'underconfident' | null;
 }
 
-const json = <T>(s: string | null): T | null => (s === null ? null : (JSON.parse(s) as T));
+const json = <T>(s: string | null): T | null => (s === null || s === undefined ? null : (JSON.parse(s) as T));
 
 export class Store {
   constructor(readonly db: DB) {}
@@ -161,16 +177,37 @@ export class Store {
   }
 
   private toProblem(r: any): Problem {
-    return {
+    const techniques = JSON.parse(r.techniques) as string[];
+    const profile = json<Problem['profile']>(r.profile_json ?? null);
+    const storedFormat = (r.format as ExerciseFormat | null) ?? undefined;
+    const topics = json<string[]>(r.topics_json ?? null) ?? undefined;
+    const sources = json<ProblemSource[]>(r.sources_json ?? null) ?? [{ book: r.book, number: r.number }];
+    const problem: Problem = {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
-      trust: r.trust as Trust, techniques: JSON.parse(r.techniques), difficulty: r.difficulty, createdAt: r.created_at,
-      profile: json(r.profile_json), sliceId: r.slice_id ?? null,
+      trust: r.trust as Trust, techniques, difficulty: r.difficulty, createdAt: r.created_at,
+      profile, sliceId: r.slice_id ?? null,
+      format: storedFormat ?? inferExerciseFormat({ format: undefined, statement: r.statement, profile }),
+      topics,
+      canonicalKey: r.canonical_key ?? canonicalStatementKey(r.statement),
+      templateGroup: r.template_group ?? null,
+      sources,
     };
+    return problem;
   }
   insertProblem(p: Problem): void {
+    const format = p.format ?? inferExerciseFormat(p);
+    const canonicalKey = p.canonicalKey ?? canonicalStatementKey(p.statement);
+    const sources = problemSources(p);
     this.db
-      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-      .run(p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt, p.profile ? JSON.stringify(p.profile) : null, p.sliceId ?? null);
+      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id, format, topics_json, canonical_key, template_group, sources_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(
+        p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt,
+        p.profile ? JSON.stringify(p.profile) : null, p.sliceId ?? null,
+        format, p.topics ? JSON.stringify(p.topics) : null, canonicalKey, p.templateGroup ?? null, JSON.stringify(sources),
+      );
+  }
+  updateProblemSources(id: string, sources: ProblemSource[]): void {
+    this.db.prepare('UPDATE problems SET sources_json = ? WHERE id = ?').run(JSON.stringify(sources), id);
   }
   getProblem(id: string): Problem | null {
     const r = this.db.prepare('SELECT * FROM problems WHERE id = ?').get(id);
@@ -231,13 +268,15 @@ export class Store {
       .run(s.technique, s.level, JSON.stringify(s.recent));
   }
 
-  getSession(date: string): { queue: QueueItem[]; switched: boolean } | null {
+  getSession(date: string): { queue: QueueItem[]; switched: boolean; mix?: SessionMixSummary } | null {
     const r: any = this.db.prepare('SELECT * FROM sessions WHERE date = ?').get(date);
-    return r ? { queue: JSON.parse(r.queue), switched: !!r.switched } : null;
+    if (!r) return null;
+    const mix = json<SessionMixSummary>(r.mix_json ?? null) ?? undefined;
+    return { queue: JSON.parse(r.queue), switched: !!r.switched, ...(mix ? { mix } : {}) };
   }
-  putSession(date: string, queue: QueueItem[], switched: boolean): void {
-    this.db.prepare('INSERT INTO sessions(date, queue, switched) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET queue=excluded.queue, switched=excluded.switched')
-      .run(date, JSON.stringify(queue), switched ? 1 : 0);
+  putSession(date: string, queue: QueueItem[], switched: boolean, mix?: SessionMixSummary): void {
+    this.db.prepare('INSERT INTO sessions(date, queue, switched, mix_json) VALUES(?,?,?,?) ON CONFLICT(date) DO UPDATE SET queue=excluded.queue, switched=excluded.switched, mix_json=COALESCE(excluded.mix_json, sessions.mix_json)')
+      .run(date, JSON.stringify(queue), switched ? 1 : 0, mix ? JSON.stringify(mix) : null);
   }
 
   private toAttempt(r: any): AttemptRow {

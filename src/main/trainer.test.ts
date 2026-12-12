@@ -95,7 +95,7 @@ describe('offline-first practice', () => {
 });
 
 describe('offline problem-pack import', () => {
-  const rawPack = () => JSON.stringify({
+  const rawPack = (overrides: Record<string, unknown> = {}) => JSON.stringify({
     format: 'proof-trainer-problems', version: 1, book: 'Linear Algebra Done Right',
     subjectId: 'linear_algebra', section: '1.A Vector spaces',
     problems: [{
@@ -108,21 +108,8 @@ describe('offline problem-pack import', () => {
         prerequisites: ['Field operations'], confidence: 'high', rationale: 'A short axiom check.',
       },
     }],
+    ...overrides,
   });
-  it('records self-grades and schedules reviews without calling the model', async () => {
-    const h = setup({ hasKey: false });
-    await h.trainer.addProblem(np('offline-review'));
-    const attempt = (await h.trainer.startAttempt())!;
-    await h.trainer.submitPlan(attempt.id, 'subgroup_test', 'Use the definition');
-    const judged = await h.trainer.submitSolution(attempt.id, 'A complete proof.', 'hit');
-    expect(judged.verdict).toBeNull();
-    expect(judged.verdictWithheld).toMatch(/offline/);
-    const result = await h.trainer.finishAttempt(attempt.id, null, false);
-    expect(result.outcome).toBe('hit');
-    expect(result.nextReview).toBeTruthy();
-    expect(h.calls).toHaveLength(0);
-  });
-
   it('records self-grades and schedules reviews without calling the model', async () => {
     const h = setup({ hasKey: false });
     await h.trainer.addProblem(np('offline-review'));
@@ -146,6 +133,59 @@ describe('offline problem-pack import', () => {
     expect(result).toMatchObject({ added: 1, skipped: 0, sliceStatus: 'active' });
     expect((await trainer.listProblems())[0].profile?.theorems).toContain('Uniqueness of the additive identity');
     expect(calls).toHaveLength(0);
+  });
+
+  it('deduplicates exact statements across different books while preserving source provenance', async () => {
+    const { trainer } = setup({ hasKey: false });
+    await trainer.commitProblemJson(rawPack());
+    const secondBook = rawPack({ book: 'Hoffman & Kunze', section: '2.1 Vector spaces' });
+    const result = await trainer.commitProblemJson(secondBook);
+    expect(result).toMatchObject({ added: 0, skipped: 1, mergedSources: 1 });
+    const problems = await trainer.listProblems();
+    expect(problems).toHaveLength(1);
+    expect(problems[0].sources).toEqual([
+      { book: 'Linear Algebra Done Right', section: '1.A Vector spaces', number: '1.A.1' },
+      { book: 'Hoffman & Kunze', section: '2.1 Vector spaces', number: '1.A.1' },
+    ]);
+  });
+});
+
+describe('unified portfolio sessions and reasons', () => {
+  it('exposes today mix, selection reasons, formats, and prerequisite gating end to end', async () => {
+    const { trainer } = setup({ hasKey: false });
+    await trainer.addProblem(np('1', {
+      techniques: ['subgroup_test'],
+      format: 'fluency_drill',
+      statement: 'Check that 3Z is a subgroup of Z.',
+      profile: {
+        difficulty: 15, solutionSteps: 2, solutionWords: 20, argumentTypes: ['direct'],
+        theorems: [], skills: ['Subgroup criterion'], prerequisites: [], confidence: 'high', rationale: 'Basic check.',
+      },
+    }));
+    await trainer.addProblem(np('2', {
+      techniques: ['quotient'],
+      format: 'full_proof',
+      statement: 'Prove the correspondence theorem for quotient groups.',
+      profile: {
+        difficulty: 45, solutionSteps: 6, solutionWords: 80, argumentTypes: ['structural'],
+        theorems: [], skills: ['Quotient groups'], prerequisites: ['Subgroup criterion'], confidence: 'high', rationale: 'Needs subgroup criterion.',
+      },
+    }));
+    await trainer.addProblem(np('3', {
+      techniques: ['permutations'],
+      format: 'example_counterexample',
+      statement: 'Give an example of two non-commuting 3-cycles in S_4.',
+    }));
+
+    const today = await trainer.today();
+    expect(today.sessionMix.gatedCount).toBe(1);
+    expect(today.upcoming.map((u) => u.label)).not.toContain('Test 2');
+    expect(today.sessionMix.formats.length).toBeGreaterThan(1);
+    expect(today.upcoming[0].reason?.summary).toBeTruthy();
+
+    const attempt = (await trainer.startAttempt())!;
+    expect(attempt.selectionReason?.summary).toBeTruthy();
+    expect(['fluency_drill', 'example_counterexample']).toContain(attempt.problem.format);
   });
 });
 
@@ -412,6 +452,7 @@ describe('legacy slice migration', () => {
       const slices = store.listSlices();
       expect(problems).toHaveLength(4);
       expect(problems.every((problem) => !!problem.sliceId)).toBe(true);
+      expect(problems.every((problem) => problem.format === 'full_proof' && (problem.sources?.length ?? 0) === 1)).toBe(true);
       expect(slices).toHaveLength(4);
       expect(slices.filter((slice) => slice.status === 'active')).toHaveLength(3);
       expect(slices.filter((slice) => slice.status === 'queued')).toHaveLength(1);

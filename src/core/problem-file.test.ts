@@ -31,6 +31,21 @@ describe('offline problem file', () => {
     expect(parsed.problems[0].profile?.theorems).toContain('Uniqueness of additive identity');
   });
 
+  it('accepts optional format, topics and templateGroup while keeping older packs valid', () => {
+    const extended = JSON.parse(pack());
+    extended.problems[0].format = 'example_counterexample';
+    extended.problems[0].topics = ['vector_space_axioms', 'additive_identity'];
+    extended.problems[0].templateGroup = 'zero_vector_unique';
+    const parsed = parseProblemFile(JSON.stringify(extended), SUBJECT_PRESETS);
+    expect(parsed.problems[0].format).toBe('example_counterexample');
+    expect(parsed.problems[0].topics).toEqual(['vector_space_axioms', 'additive_identity']);
+    expect(parsed.problems[0].templateGroup).toBe('zero_vector_unique');
+
+    const badFormat = JSON.parse(pack());
+    badFormat.problems[0].format = 'lecture_quiz';
+    expect(() => parseProblemFile(JSON.stringify(badFormat), SUBJECT_PRESETS)).toThrow(/format is invalid/);
+  });
+
   it('rejects unsupported versions and unknown subjects', () => {
     expect(() => parseProblemFile(pack({ version: 2 }), SUBJECT_PRESETS)).toThrow(/Unsupported file format/);
     expect(() => parseProblemFile(pack({ subjectId: 'not-a-subject' }), SUBJECT_PRESETS)).toThrow(/Unknown subject/);

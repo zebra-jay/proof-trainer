@@ -154,7 +154,7 @@ export class Store {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM material_slices WHERE status = 'active'").get() as { n: number }).n;
   }
   problemsInSlice(id: string): Problem[] {
-    return this.db.prepare('SELECT * FROM problems WHERE slice_id = ? ORDER BY created_at, rowid').all().map((row) => this.toProblem(row));
+    return this.db.prepare('SELECT * FROM problems WHERE slice_id = ? ORDER BY created_at, rowid').all(id).map((row) => this.toProblem(row));
   }
   deleteEmptySlice(id: string): void {
     this.db.prepare('DELETE FROM material_slices WHERE id = ? AND NOT EXISTS (SELECT 1 FROM problems WHERE slice_id = ?)').run(id, id);

@@ -284,7 +284,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       });
       used.add(picked.q.id);
       used.add(p.id);
-      usedProblems.push(picked.q);
+      usedProblems.push(picked.q, p);
     } else if (!hasNearDuplicateInSession(p)) {
       const topics = recordCoverage(p, pFmt);
       queue.push({

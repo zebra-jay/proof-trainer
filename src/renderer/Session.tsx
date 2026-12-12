@@ -80,7 +80,7 @@ export function Session({ onExit }: { onExit: () => void }) {
       </div>
       {error && <div className="err">{error}</div>}
 
-      {attempt.phase === 'plan' && <PlanForm techniques={attempt.problem.availableTechniques} busy={busy} onSubmit={(t, x) => run(() => window.api.submitPlan(attempt.id, t, x), setAttempt)} />}
+      {attempt.phase === 'plan' && <PlanForm techniques={attempt.problem.availableTechniques} tutorOnline={attempt.tutorOnline} busy={busy} onSubmit={(t, x) => run(() => window.api.submitPlan(attempt.id, t, x), setAttempt)} />}
 
       {attempt.phase !== 'plan' && (
         <>
@@ -106,7 +106,7 @@ export function Session({ onExit }: { onExit: () => void }) {
   );
 }
 
-function PlanForm({ busy, techniques, onSubmit }: { busy: boolean; techniques: Technique[]; onSubmit: (tech: string, text: string) => void }) {
+function PlanForm({ busy, tutorOnline, techniques, onSubmit }: { busy: boolean; tutorOnline: boolean; techniques: Technique[]; onSubmit: (tech: string, text: string) => void }) {
   const [tech, setTech] = useState('');
   const [text, setText] = useState('');
   return (
@@ -120,7 +120,7 @@ function PlanForm({ busy, techniques, onSubmit }: { busy: boolean; techniques: T
       </select>
       <label>One-line plan</label>
       <input value={text} onChange={(e) => setText(e.target.value)} />
-      <div style={{ marginTop: 12 }}><button className="btn" disabled={busy || !tech || !text.trim()} onClick={() => onSubmit(tech, text)}>{busy ? 'Thinking…' : 'Commit to this plan'}</button></div>
+      <div style={{ marginTop: 12 }}><button className="btn" disabled={busy || !tech || !text.trim()} onClick={() => onSubmit(tech, text)}>{busy ? (tutorOnline ? 'Thinking…' : 'Saving…') : 'Commit to this plan'}</button></div>
     </div>
   );
 }
@@ -150,9 +150,13 @@ function Working(props: { attempt: AttemptView; busy: boolean; onSend: (t: strin
     <>
       <div className="card">
         <div className="row">
-          <input className="grow" value={msg} placeholder="Ask the tutor, or reply to its question" onChange={(e) => setMsg(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && msg.trim() && !busy) { props.onSend(msg); setMsg(''); } }} />
-          <button className="btn" disabled={busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>{busy ? '…' : 'Send'}</button>
+          {attempt.tutorOnline ? (
+            <>
+              <input className="grow" value={msg} placeholder="Ask the tutor, or reply to its question" onChange={(e) => setMsg(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && msg.trim() && !busy) { props.onSend(msg); setMsg(''); } }} />
+              <button className="btn" disabled={busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>{busy ? '…' : 'Send'}</button>
+            </>
+          ) : <span className="sub">Tutor chat is offline. The built-in hint ladder still works.</span>}
           <button className="btn ghost" disabled={busy || !canHint} onClick={props.onHint}>
             {canHint ? `Hint: ${HINT_NAMES[(attempt.hintLevel + 1) as 1 | 2 | 3 | 4]}` : 'No more hints'}
           </button>
@@ -170,7 +174,7 @@ function Working(props: { attempt: AttemptView; busy: boolean; onSend: (t: strin
             </label>
           ))}
         </div>
-        <div style={{ marginTop: 12 }}><button className="btn" disabled={busy || !sol.trim()} onClick={() => props.onSubmit(sol, grade)}>{busy ? 'Judging…' : 'Submit solution'}</button></div>
+        <div style={{ marginTop: 12 }}><button className="btn" disabled={busy || !sol.trim()} onClick={() => props.onSubmit(sol, grade)}>{busy ? (attempt.tutorOnline ? 'Judging…' : 'Saving…') : 'Submit solution'}</button></div>
       </div>
     </>
   );
@@ -185,8 +189,12 @@ function WorkedExample(props: { attempt: AttemptView; busy: boolean; onSend: (t:
         {props.attempt.referenceSolution ? <MathText text={props.attempt.referenceSolution} /> : <p className="sub">No solution on file; reason it through with the tutor.</p>}
       </div>
       <div className="card row">
-        <input className="grow" value={msg} placeholder="Predict the next step, or ask about this one" onChange={(e) => setMsg(e.target.value)} />
-        <button className="btn" disabled={props.busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>Send</button>
+        {props.attempt.tutorOnline ? (
+          <>
+            <input className="grow" value={msg} placeholder="Predict the next step, or ask about this one" onChange={(e) => setMsg(e.target.value)} />
+            <button className="btn" disabled={props.busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>Send</button>
+          </>
+        ) : <span className="sub">Read the solution and work through each step offline.</span>}
         <button className="btn ghost" disabled={props.busy} onClick={props.onDone}>I understand it, finish</button>
       </div>
     </>

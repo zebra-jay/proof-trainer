@@ -59,13 +59,17 @@ export function parseProblemFile(raw: string, subjects: SubjectDefinition[]): Pa
     if (!rawProfile || typeof rawProfile !== 'object' || Array.isArray(rawProfile)) throw new Error(`Problem ${number}: profile is missing or invalid.`);
     const profileFields = rawProfile as Record<string, unknown>;
     const requiredProfileFields = ['difficulty', 'solutionSteps', 'solutionWords', 'argumentTypes', 'theorems', 'skills', 'prerequisites', 'confidence', 'rationale'];
+    const allowedArgumentTypes = ['direct', 'contradiction', 'contrapositive', 'induction', 'construction', 'counterexample', 'case_analysis', 'bijection', 'computation', 'structural', 'extremal'];
     if (requiredProfileFields.some((field) => !Object.prototype.hasOwnProperty.call(profileFields, field)) ||
         !Number.isInteger(profileFields.difficulty) || (profileFields.difficulty as number) < 0 || (profileFields.difficulty as number) > 100 ||
         (profileFields.solutionSteps !== null && (!Number.isInteger(profileFields.solutionSteps) || (profileFields.solutionSteps as number) < 0 || (profileFields.solutionSteps as number) > 10000)) ||
         (profileFields.solutionWords !== null && (!Number.isInteger(profileFields.solutionWords) || (profileFields.solutionWords as number) < 0 || (profileFields.solutionWords as number) > 10000)) ||
-        !Array.isArray(profileFields.argumentTypes) || !Array.isArray(profileFields.theorems) || !Array.isArray(profileFields.skills) ||
-        !Array.isArray(profileFields.prerequisites) || !['high', 'medium', 'low'].includes(profileFields.confidence as string) ||
-        typeof profileFields.rationale !== 'string') {
+        !Array.isArray(profileFields.argumentTypes) || !profileFields.argumentTypes.every((kind) => typeof kind === 'string' && allowedArgumentTypes.includes(kind)) ||
+        !Array.isArray(profileFields.theorems) || !profileFields.theorems.every((value) => typeof value === 'string') ||
+        !Array.isArray(profileFields.skills) || !profileFields.skills.every((value) => typeof value === 'string') ||
+        !Array.isArray(profileFields.prerequisites) || !profileFields.prerequisites.every((value) => typeof value === 'string') ||
+        !['high', 'medium', 'low'].includes(profileFields.confidence as string) ||
+        typeof profileFields.rationale !== 'string' || profileFields.rationale.length > 500) {
       throw new Error(`Problem ${number}: profile is missing or invalid.`);
     }
     const profile = parseProblemProfile(rawProfile);

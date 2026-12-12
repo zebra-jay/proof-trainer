@@ -118,6 +118,10 @@ export class Trainer {
   }
 
   private createSlice(subjectId: string, book: string, section: string): { id: string; status: 'active' | 'queued' } {
+    const existing = this.store.findSlice(subjectId, book, section);
+    if (existing && (existing.status === 'active' || existing.status === 'queued')) {
+      return { id: existing.id, status: existing.status };
+    }
     const status: 'active' | 'queued' = this.store.activeSliceCount() < MAX_ACTIVE_SLICES ? 'active' : 'queued';
     const slice = { id: randomUUID(), subjectId, book, section, status, createdAt: this.now().toISOString() as string };
     this.store.createSlice(slice);

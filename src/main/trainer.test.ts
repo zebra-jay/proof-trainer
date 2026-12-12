@@ -1,0 +1,294 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { API_METHODS } from '../shared/api';
+import type { NewProblem } from '../shared/types';
+import { openDb, Store } from './db';
+import type { LlmFn, LlmRequest } from './llm';
+import { Trainer } from './trainer';
+
+const judgeJson = (holds: boolean, errorType: string | null = null, confidence = 'high') =>
+  JSON.stringify({
+    steps: [{ n: 1, text: 'step', status: holds ? 'valid' : 'wrong', load_bearing: true, note: 'n' }],
+    holds, first_break_step: holds ? null : 1, error_type: holds ? null : errorType, confidence, summary: 'ok',
+  });
+
+function setup(opts: { hasKey?: boolean; judge?: () => string } = {}) {
+  const store = new Store(openDb(':memory:'));
+  const calls: LlmRequest[] = [];
+  let t = new Date('2026-12-12T10:00:00');
+  const clock = { advance: (min: number) => (t = new Date(t.getTime() + min * 60000)) };
+  let judgeReply = opts.judge ?? (() => judgeJson(true));
+  const llm: LlmFn = async (req) => {
+    calls.push(req);
+    return req.system.startsWith('You grade') ? judgeReply() : 'What do you know about the definition?';
+  };
+  const trainer = new Trainer({ store, llm, hasApiKey: () => opts.hasKey ?? true, now: () => t });
+  return { trainer, store, calls, clock, setJudge: (f: () => string) => (judgeReply = f) };
+}
+
+const np = (n: string, over: Partial<NewProblem> = {}): NewProblem => ({
+  book: 'Test', number: n, statement: `Prove ${n}.`, solution: `Proof of ${n}.`, techniques: ['subgroup_test'], difficulty: 1, ...over,
+});
+
+async function solve(h: ReturnType<typeof setup>, selfGrade: 'hit' | 'partial' | 'miss' = 'hit', hints = 0) {
+  const a = (await h.trainer.startAttempt())!;
+  await h.trainer.submitPlan(a.id, 'subgroup_test', 'check closure and inverses');
+  for (let i = 0; i < hints; i++) await h.trainer.requestHint(a.id);
+  h.clock.advance(5);
+  const judged = await h.trainer.submitSolution(a.id, 'my proof', selfGrade);
+  return { a, judged };
+}
+
+describe('library', () => {
+  it('validates problems and infers trust from the presence of a solution', async () => {
+    const { trainer } = setup();
+    await expect(trainer.addProblem(np('1', { techniques: [] }))).rejects.toThrow(/technique/);
+    await expect(trainer.addProblem(np('1', { techniques: ['nonsense'] }))).rejects.toThrow(/technique/);
+    await expect(trainer.addProblem(np('1', { statement: ' ' }))).rejects.toThrow(/required/);
+    expect((await trainer.addProblem(np('1'))).trust).toBe('book');
+    expect((await trainer.addProblem(np('2', { solution: '  ' }))).trust).toBe('none');
+    expect((await trainer.listProblems()).length).toBe(2);
+  });
+  it('rejects out-of-range settings', async () => {
+    const { trainer } = setup();
+    await expect(trainer.saveSettings({ budgetMinutes: 5 })).rejects.toThrow();
+    await expect(trainer.saveSettings({ stuckCapMinutes: 100 })).rejects.toThrow();
+    expect((await trainer.saveSettings({ budgetMinutes: 90 })).budgetMinutes).toBe(90);
+  });
+});
+
+describe('today and queue', () => {
+  it('shows newly added problems before the first attempt starts', async () => {
+    const { trainer } = setup();
+    expect((await trainer.today()).itemsRemaining).toBe(0);
+    await trainer.addProblem(np('1'));
+    expect((await trainer.today()).itemsRemaining).toBe(1);
+  });
+  it('returns null when there is nothing to do', async () => {
+    const { trainer } = setup();
+    expect(await trainer.startAttempt()).toBeNull();
+  });
+});
+
+describe('a clean solve', () => {
+  it('runs plan, chat, solution, verdict and finish, and updates every piece of state', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    const a = (await h.trainer.startAttempt())!;
+    expect(a.phase).toBe('plan');
+    expect(a.referenceSolution).toBeNull();
+
+    const planned = await h.trainer.submitPlan(a.id, 'subgroup_test', 'closure and inverses');
+    expect(planned.phase).toBe('working');
+    expect(planned.messages.some((m) => m.role === 'tutor')).toBe(true);
+    expect(planned.referenceSolution).toBeNull();
+    // the tutor was told the hint level, and the reference was sent only inside the system prompt
+    expect(h.calls[0].system).toContain('Unlocked hint level: 0');
+
+    h.clock.advance(6);
+    const judged = await h.trainer.submitSolution(a.id, 'my proof', 'hit');
+    expect(judged.phase).toBe('judged');
+    expect(judged.verdict?.holds).toBe(true);
+    expect(judged.referenceSolution).toBe('Proof of 1.');
+
+    const fin = await h.trainer.finishAttempt(a.id, null, false);
+    expect(fin.outcome).toBe('hit');
+    expect(fin.calibration).toBe('agree');
+    expect(new Date(fin.nextReview!).getTime()).toBeGreaterThan(new Date('2026-12-12T10:00:00').getTime());
+    expect(fin.today.itemsDone).toBe(1);
+    expect(fin.today.minutesUsed).toBeGreaterThan(0);
+    expect(fin.today.skills[0]).toMatchObject({ technique: 'subgroup_test', recent: ['hit'] });
+    expect((await h.trainer.listProblems())[0]).toMatchObject({ attempts: 1, lastOutcome: 'hit' });
+  });
+});
+
+describe('hints', () => {
+  it('go one level at a time, cap the outcome, and reveal the solution only at level 4', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    const a = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(a.id, 'subgroup_test', 'plan');
+    const v1 = await h.trainer.requestHint(a.id);
+    expect(v1.hintLevel).toBe(1);
+    expect(v1.referenceSolution).toBeNull();
+    expect(h.calls.at(-1)!.system).toContain('Unlocked hint level: 1');
+    await h.trainer.requestHint(a.id);
+    await h.trainer.requestHint(a.id);
+    const v4 = await h.trainer.requestHint(a.id);
+    expect(v4.hintLevel).toBe(4);
+    expect(v4.referenceSolution).toBe('Proof of 1.');
+    await expect(h.trainer.requestHint(a.id)).rejects.toThrow(/No more hints/);
+  });
+  it('a correct proof after a level-1 hint is only a partial', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    const { a } = await solve(h, 'hit', 1);
+    const fin = await h.trainer.finishAttempt(a.id, null, false);
+    expect(fin.outcome).toBe('partial');
+    expect(fin.calibration).toBe('overconfident');
+  });
+  it('without a reference solution the hint ladder stops at level 3', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1', { solution: null }));
+    const a = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(a.id, 'subgroup_test', 'plan');
+    await h.trainer.requestHint(a.id);
+    await h.trainer.requestHint(a.id);
+    const v = await h.trainer.requestHint(a.id);
+    expect(v.maxHintLevel).toBe(3);
+    await expect(h.trainer.requestHint(a.id)).rejects.toThrow();
+  });
+  it('raises the hint level by itself after the stuck cap, using the idle clock', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    const a = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(a.id, 'subgroup_test', 'plan');
+    h.clock.advance(10);
+    expect((await h.trainer.pollStuck(a.id)).hintLevel).toBe(0);
+    h.clock.advance(6);
+    const v = await h.trainer.pollStuck(a.id);
+    expect(v.hintLevel).toBe(1);
+    expect(v.messages.some((m) => m.role === 'system' && /No progress/.test(m.content))).toBe(true);
+  });
+});
+
+describe('misses and worked examples', () => {
+  it('a miss sends the problem back as a worked example and records the error type from the verdict', async () => {
+    const h = setup({ judge: () => judgeJson(false, 'execution_gap') });
+    await h.trainer.addProblem(np('1'));
+    const { a, judged } = await solve(h, 'hit');
+    expect(judged.verdict?.holds).toBe(false);
+    const fin = await h.trainer.finishAttempt(a.id, null, false);
+    expect(fin.outcome).toBe('miss');
+    expect(fin.errorType).toBe('execution_gap');
+    expect(fin.nextAction).toMatch(/same level/);
+    expect(fin.calibration).toBe('overconfident');
+    const due = new Date(fin.nextReview!).getTime();
+    expect(due - new Date('2026-12-12T10:00:00').getTime()).toBeGreaterThanOrEqual(24 * 3600 * 1000);
+  });
+  it('two misses with the same error type switch the rest of the day to worked examples', async () => {
+    const h = setup({ judge: () => judgeJson(false, 'execution_gap') });
+    await h.trainer.addProblem(np('1'));
+    await h.trainer.addProblem(np('2', { techniques: ['normality'] }));
+    await h.trainer.addProblem(np('3', { techniques: ['sylow'] }));
+    const first = await solve(h);
+    const r1 = await h.trainer.finishAttempt(first.a.id, null, false);
+    expect(r1.switchedToWorkedExamples).toBe(false);
+    const second = await solve(h);
+    const r2 = await h.trainer.finishAttempt(second.a.id, null, false);
+    expect(r2.switchedToWorkedExamples).toBe(true);
+    expect(r2.today.workedExampleMode).toBe(true);
+    // the next item is a worked example of a problem missed today, with the full solution unlocked
+    const next = (await h.trainer.startAttempt())!;
+    expect(next.mode).toBe('worked_example');
+    expect(next.hintLevel).toBe(4);
+    expect(next.referenceSolution).not.toBeNull();
+    expect(next.messages.some((m) => m.role === 'tutor')).toBe(true);
+    const done = await h.trainer.finishAttempt(next.id, null, false);
+    expect(done.outcome).toBeNull();
+  });
+  it('a worked example does not move the skill ladder', async () => {
+    const h = setup({ judge: () => judgeJson(false, 'slip') });
+    await h.trainer.addProblem(np('1'));
+    await h.trainer.addProblem(np('2'));
+    const x = await solve(h);
+    await h.trainer.finishAttempt(x.a.id, null, false);
+    const y = await solve(h);
+    const r = await h.trainer.finishAttempt(y.a.id, null, false);
+    const before = r.today.skills.find((s) => s.technique === 'subgroup_test')!.recent.length;
+    const w = (await h.trainer.startAttempt())!;
+    const after = (await h.trainer.finishAttempt(w.id, null, false)).today.skills.find((s) => s.technique === 'subgroup_test')!.recent.length;
+    expect(after).toBe(before);
+  });
+});
+
+describe('degraded modes', () => {
+  it('with no API key the tutor is offline but the user can still solve and self-grade', async () => {
+    const h = setup({ hasKey: false });
+    await h.trainer.addProblem(np('1'));
+    const { a, judged } = await solve(h, 'partial');
+    expect(h.calls.length).toBe(0);
+    expect(judged.verdict).toBeNull();
+    expect(judged.verdictWithheld).toMatch(/offline/);
+    const fin = await h.trainer.finishAttempt(a.id, 'execution_gap', false);
+    expect(fin.outcome).toBe('partial');
+    expect(fin.errorType).toBe('execution_gap');
+  });
+  it('a problem with no reference never reaches the judge; the self-grade stands', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1', { solution: null }));
+    const { a, judged } = await solve(h, 'hit');
+    expect(h.calls.some((c) => c.system.startsWith('You grade'))).toBe(false);
+    expect(judged.verdictWithheld).toMatch(/no reference/);
+    expect((await h.trainer.finishAttempt(a.id, null, false)).outcome).toBe('hit');
+  });
+  it('a low-confidence verdict is withheld', async () => {
+    const h = setup({ judge: () => judgeJson(true, null, 'low') });
+    await h.trainer.addProblem(np('1'));
+    const { judged } = await solve(h, 'hit');
+    expect(judged.verdict).toBeNull();
+    expect(judged.verdictWithheld).toMatch(/not confident/);
+  });
+  it('an unreadable verdict is retried once, then withheld', async () => {
+    let n = 0;
+    const h = setup({ judge: () => (++n, 'not json at all') });
+    await h.trainer.addProblem(np('1'));
+    const { judged } = await solve(h, 'hit');
+    expect(n).toBe(2);
+    expect(judged.verdict).toBeNull();
+    expect(judged.verdictWithheld).toMatch(/No verdict/);
+  });
+  it('a tutor failure is shown as a system message and does not break the attempt', async () => {
+    const store = new Store(openDb(':memory:'));
+    const trainer = new Trainer({ store, hasApiKey: () => true, llm: async () => { throw new Error('boom'); } });
+    await trainer.addProblem(np('1'));
+    const a = (await trainer.startAttempt())!;
+    const v = await trainer.submitPlan(a.id, 'subgroup_test', 'plan');
+    expect(v.phase).toBe('working');
+    expect(v.messages.at(-1)).toMatchObject({ role: 'system' });
+    expect(v.messages.at(-1)!.content).toContain('boom');
+  });
+});
+
+describe('guards', () => {
+  it('rejects out-of-order calls', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    const a = (await h.trainer.startAttempt())!;
+    await expect(h.trainer.submitSolution(a.id, 'x', 'hit')).rejects.toThrow();
+    await expect(h.trainer.sendMessage(a.id, 'hi')).rejects.toThrow();
+    await expect(h.trainer.finishAttempt(a.id, null, false)).rejects.toThrow();
+    await expect(h.trainer.submitPlan(a.id, 'subgroup_test', '  ')).rejects.toThrow();
+    await h.trainer.submitPlan(a.id, 'subgroup_test', 'plan');
+    await expect(h.trainer.submitPlan(a.id, 'subgroup_test', 'again')).rejects.toThrow();
+    await expect(h.trainer.sendMessage('missing', 'hi')).rejects.toThrow(/Unknown/);
+  });
+  it('resumes the open attempt instead of starting another', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('1'));
+    await h.trainer.addProblem(np('2'));
+    const a = (await h.trainer.startAttempt())!;
+    expect((await h.trainer.startAttempt())!.id).toBe(a.id);
+  });
+  it('ends the day when the budget is used up', async () => {
+    const h = setup();
+    await h.trainer.saveSettings({ budgetMinutes: 10 });
+    await h.trainer.addProblem(np('1'));
+    await h.trainer.addProblem(np('2', { techniques: ['sylow'] }));
+    const a = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(a.id, 'subgroup_test', 'plan');
+    h.clock.advance(4);
+    await h.trainer.submitSolution(a.id, 'proof', 'hit');
+    h.clock.advance(4);
+    const fin = await h.trainer.finishAttempt(a.id, null, false);
+    expect(fin.today.minutesUsed).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('preload', () => {
+  it('lists exactly the methods the main process registers', () => {
+    const src = readFileSync(new URL('./preload.ts', import.meta.url), 'utf8');
+    const listed = [...src.matchAll(/^\s+'(\w+)',$/gm)].map((m) => m[1]).sort();
+    expect(listed).toEqual([...API_METHODS].sort());
+  });
+});

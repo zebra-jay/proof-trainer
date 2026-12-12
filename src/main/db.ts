@@ -1,0 +1,209 @@
+import Database from 'better-sqlite3';
+import type { ChatMessage, ErrorType, HintLevel, ItemMode, Outcome, Phase, Problem, QueueItem, SkillState, Trust, Verdict } from '../shared/types';
+import type { ProblemState, StoredCard } from '../core/scheduler';
+
+export type DB = Database.Database;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS problems (
+  id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
+  solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS problem_state (
+  problem_id TEXT PRIMARY KEY, card TEXT, mode TEXT NOT NULL, last_outcome TEXT, last_attempt_at TEXT, attempts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS skill_state (technique TEXT PRIMARY KEY, level INTEGER NOT NULL, recent TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (date TEXT PRIMARY KEY, queue TEXT NOT NULL, switched INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS attempts (
+  id TEXT PRIMARY KEY, problem_id TEXT NOT NULL, review_of TEXT, kind TEXT NOT NULL, mode TEXT NOT NULL,
+  session_date TEXT NOT NULL, started_at TEXT NOT NULL, last_progress_at TEXT NOT NULL, ended_at TEXT,
+  active_seconds REAL NOT NULL DEFAULT 0, hint_level INTEGER NOT NULL DEFAULT 0, phase TEXT NOT NULL,
+  plan_technique TEXT, plan_text TEXT, solution_text TEXT, self_grade TEXT, verdict TEXT, verdict_withheld TEXT,
+  outcome TEXT, error_type TEXT, disputed INTEGER NOT NULL DEFAULT 0, calibration TEXT
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, attempt_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, ts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attempts_date ON attempts(session_date);
+CREATE INDEX IF NOT EXISTS idx_messages_attempt ON messages(attempt_id);
+`;
+
+export function openDb(path: string): DB {
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.exec(SCHEMA);
+  return db;
+}
+
+export interface AttemptRow {
+  id: string;
+  problemId: string;
+  reviewOf: string | null;
+  kind: QueueItem['kind'];
+  mode: ItemMode;
+  sessionDate: string;
+  startedAt: string;
+  lastProgressAt: string;
+  endedAt: string | null;
+  activeSeconds: number;
+  hintLevel: HintLevel;
+  phase: Phase;
+  planTechnique: string | null;
+  planText: string | null;
+  solutionText: string | null;
+  selfGrade: Outcome | null;
+  verdict: Verdict | null;
+  verdictWithheld: string | null;
+  outcome: Outcome | null;
+  errorType: ErrorType | null;
+  disputed: boolean;
+  calibration: 'agree' | 'overconfident' | 'underconfident' | null;
+}
+
+const json = <T>(s: string | null): T | null => (s === null ? null : (JSON.parse(s) as T));
+
+export class Store {
+  constructor(readonly db: DB) {}
+
+  // settings
+  getSetting(key: string): string | null {
+    const r = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return r?.value ?? null;
+  }
+  setSetting(key: string, value: string): void {
+    this.db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+
+  // problems
+  private toProblem(r: any): Problem {
+    return {
+      id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
+      trust: r.trust as Trust, techniques: JSON.parse(r.techniques), difficulty: r.difficulty, createdAt: r.created_at,
+    };
+  }
+  insertProblem(p: Problem): void {
+    this.db
+      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt);
+  }
+  getProblem(id: string): Problem | null {
+    const r = this.db.prepare('SELECT * FROM problems WHERE id = ?').get(id);
+    return r ? this.toProblem(r) : null;
+  }
+  allProblems(): Problem[] {
+    return this.db.prepare('SELECT * FROM problems ORDER BY created_at, rowid').all().map((r) => this.toProblem(r));
+  }
+  deleteProblem(id: string): void {
+    this.db.prepare('DELETE FROM problems WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM problem_state WHERE problem_id = ?').run(id);
+  }
+
+  // problem state
+  getState(problemId: string): ProblemState | undefined {
+    const r: any = this.db.prepare('SELECT * FROM problem_state WHERE problem_id = ?').get(problemId);
+    return r ? this.toState(r) : undefined;
+  }
+  private toState(r: any): ProblemState {
+    return {
+      problemId: r.problem_id, card: json<StoredCard>(r.card), mode: r.mode as ItemMode,
+      lastOutcome: r.last_outcome as Outcome | null, lastAttemptAt: r.last_attempt_at, attempts: r.attempts,
+    };
+  }
+  allStates(): Map<string, ProblemState> {
+    return new Map(this.db.prepare('SELECT * FROM problem_state').all().map((r: any) => [r.problem_id, this.toState(r)]));
+  }
+  putState(s: ProblemState): void {
+    this.db
+      .prepare(
+        `INSERT INTO problem_state(problem_id, card, mode, last_outcome, last_attempt_at, attempts) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(problem_id) DO UPDATE SET card=excluded.card, mode=excluded.mode, last_outcome=excluded.last_outcome,
+         last_attempt_at=excluded.last_attempt_at, attempts=excluded.attempts`,
+      )
+      .run(s.problemId, s.card ? JSON.stringify(s.card) : null, s.mode, s.lastOutcome, s.lastAttemptAt, s.attempts);
+  }
+
+  // skills
+  allSkills(): Map<string, SkillState> {
+    return new Map(
+      this.db.prepare('SELECT * FROM skill_state').all().map((r: any) => [r.technique, { technique: r.technique, level: r.level, recent: JSON.parse(r.recent) } as SkillState]),
+    );
+  }
+  putSkill(s: SkillState): void {
+    this.db
+      .prepare('INSERT INTO skill_state(technique, level, recent) VALUES(?,?,?) ON CONFLICT(technique) DO UPDATE SET level=excluded.level, recent=excluded.recent')
+      .run(s.technique, s.level, JSON.stringify(s.recent));
+  }
+
+  // sessions
+  getSession(date: string): { queue: QueueItem[]; switched: boolean } | null {
+    const r: any = this.db.prepare('SELECT * FROM sessions WHERE date = ?').get(date);
+    return r ? { queue: JSON.parse(r.queue), switched: !!r.switched } : null;
+  }
+  putSession(date: string, queue: QueueItem[], switched: boolean): void {
+    this.db
+      .prepare('INSERT INTO sessions(date, queue, switched) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET queue=excluded.queue, switched=excluded.switched')
+      .run(date, JSON.stringify(queue), switched ? 1 : 0);
+  }
+
+  // attempts
+  private toAttempt(r: any): AttemptRow {
+    return {
+      id: r.id, problemId: r.problem_id, reviewOf: r.review_of, kind: r.kind, mode: r.mode, sessionDate: r.session_date,
+      startedAt: r.started_at, lastProgressAt: r.last_progress_at, endedAt: r.ended_at, activeSeconds: r.active_seconds,
+      hintLevel: r.hint_level as HintLevel, phase: r.phase as Phase, planTechnique: r.plan_technique, planText: r.plan_text,
+      solutionText: r.solution_text, selfGrade: r.self_grade, verdict: json<Verdict>(r.verdict), verdictWithheld: r.verdict_withheld,
+      outcome: r.outcome, errorType: r.error_type, disputed: !!r.disputed, calibration: r.calibration,
+    };
+  }
+  insertAttempt(a: AttemptRow): void {
+    this.db
+      .prepare(
+        `INSERT INTO attempts(id, problem_id, review_of, kind, mode, session_date, started_at, last_progress_at, ended_at, active_seconds,
+         hint_level, phase, plan_technique, plan_text, solution_text, self_grade, verdict, verdict_withheld, outcome, error_type, disputed, calibration)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        a.id, a.problemId, a.reviewOf, a.kind, a.mode, a.sessionDate, a.startedAt, a.lastProgressAt, a.endedAt, a.activeSeconds,
+        a.hintLevel, a.phase, a.planTechnique, a.planText, a.solutionText, a.selfGrade, a.verdict ? JSON.stringify(a.verdict) : null,
+        a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration,
+      );
+  }
+  updateAttempt(a: AttemptRow): void {
+    this.db
+      .prepare(
+        `UPDATE attempts SET last_progress_at=?, ended_at=?, active_seconds=?, hint_level=?, phase=?, plan_technique=?, plan_text=?,
+         solution_text=?, self_grade=?, verdict=?, verdict_withheld=?, outcome=?, error_type=?, disputed=?, calibration=? WHERE id=?`,
+      )
+      .run(
+        a.lastProgressAt, a.endedAt, a.activeSeconds, a.hintLevel, a.phase, a.planTechnique, a.planText, a.solutionText, a.selfGrade,
+        a.verdict ? JSON.stringify(a.verdict) : null, a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration, a.id,
+      );
+  }
+  getAttempt(id: string): AttemptRow | null {
+    const r = this.db.prepare('SELECT * FROM attempts WHERE id = ?').get(id);
+    return r ? this.toAttempt(r) : null;
+  }
+  attemptsOn(date: string): AttemptRow[] {
+    return this.db.prepare('SELECT * FROM attempts WHERE session_date = ? ORDER BY started_at').all(date).map((r) => this.toAttempt(r));
+  }
+  /** Finished attempts, newest last. */
+  recentFinished(limit: number): AttemptRow[] {
+    return this.db
+      .prepare('SELECT * FROM attempts WHERE phase = ? ORDER BY ended_at DESC LIMIT ?')
+      .all('done', limit)
+      .map((r) => this.toAttempt(r))
+      .reverse();
+  }
+
+  // messages
+  addMessage(attemptId: string, m: ChatMessage): void {
+    this.db.prepare('INSERT INTO messages(attempt_id, role, content, ts) VALUES(?,?,?,?)').run(attemptId, m.role, m.content, m.ts);
+  }
+  messages(attemptId: string): ChatMessage[] {
+    return this.db
+      .prepare('SELECT role, content, ts FROM messages WHERE attempt_id = ? ORDER BY id')
+      .all(attemptId)
+      .map((r: any) => ({ role: r.role, content: r.content, ts: r.ts }));
+  }
+}

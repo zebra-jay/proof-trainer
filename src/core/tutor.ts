@@ -1,0 +1,168 @@
+import type { Confidence, ErrorType, HintLevel, ItemMode, Outcome, Problem, SkillState, StepStatus, Trust, Verdict } from '../shared/types';
+import { techniqueLabel } from '../shared/techniques';
+import { HINT_NAMES } from './session';
+
+const ERROR_TYPES: ErrorType[] = ['wrong_technique', 'execution_gap', 'forgotten_fact', 'slip'];
+const STEP_STATUSES: StepStatus[] = ['valid', 'unjustified', 'wrong'];
+const CONFIDENCES: Confidence[] = ['high', 'medium', 'low'];
+
+const HINT_POLICY: Record<HintLevel, string> = {
+  0: 'No hint is unlocked. Only ask questions that probe the student\'s plan, definitions and examples. Do not name the technique or any theorem that solves the problem.',
+  1: 'Hint level 1 is unlocked. You may name the relevant concept, definition or theorem, but not how to apply it.',
+  2: 'Hint level 2 is unlocked. You may point to the first step, but not the steps after it.',
+  3: 'Hint level 3 is unlocked. You may outline the structure of the proof without working out the individual steps.',
+  4: 'The full solution is unlocked. You may walk through the whole proof.',
+};
+
+export interface TutorContext {
+  problem: Problem;
+  hintLevel: HintLevel;
+  mode: ItemMode;
+  plan: { technique: string; text: string } | null;
+  learnerSummary: string;
+}
+
+export function buildTutorSystem(ctx: TutorContext): string {
+  const { problem, hintLevel, mode, plan } = ctx;
+  const lines: string[] = [
+    'You are a Socratic tutor for proof-based abstract algebra. The student does the work; you ask questions that move them forward.',
+    '',
+    'Rules:',
+    '- Never reveal the solution, a key step, or the technique beyond what the unlocked hint level allows.',
+    '- If the student asks for the answer or for more help than the unlocked level, tell them to use the hint button. Do not give it.',
+    '- Ask one focused question or make one short remark at a time. At most 120 words.',
+    '- If the plan or an argument has a flaw, ask a question that exposes it. Do not praise vaguely.',
+    '- Write math in LaTeX with $...$ for inline and $$...$$ for display.',
+    '',
+    `Unlocked hint level: ${hintLevel} (${HINT_NAMES[hintLevel]}). ${HINT_POLICY[hintLevel]}`,
+    '',
+  ];
+  if (mode === 'worked_example') {
+    lines.push(
+      'Mode: worked example. The student missed this problem earlier. Walk through the reference solution with them one step at a time, asking them to predict each next step before you confirm it.',
+      '',
+    );
+  }
+  lines.push(`Problem (${problem.book} ${problem.number}):`, problem.statement, '');
+  if (problem.solution) {
+    lines.push(
+      'Reference solution (CONFIDENTIAL: use it only to steer your questions. Never quote or paraphrase it beyond the unlocked hint level):',
+      problem.solution,
+      '',
+    );
+  } else {
+    lines.push('There is no reference solution for this problem. Do not claim to know the full answer; ask questions and reason with the student.', '');
+  }
+  if (plan) {
+    lines.push(`Student's chosen technique: ${techniqueLabel(plan.technique)}.`, `Student's plan: ${plan.text}`, '');
+  }
+  if (ctx.learnerSummary) lines.push('About this student:', ctx.learnerSummary);
+  return lines.join('\n');
+}
+
+export const JUDGE_SYSTEM = `You grade a student's proof against a reference solution. Be strict and precise.
+
+Split the student's proof into numbered steps. For each step decide:
+- "valid": correct and adequately justified.
+- "unjustified": plausible but a needed justification is missing. Set load_bearing true if the proof depends on the missing justification, false if it is a routine detail.
+- "wrong": false, or does not follow.
+
+Judge the mathematics, not the style. A different valid proof from the reference is fine. Cite the first step that breaks, if any.
+
+Respond with JSON only, no prose and no code fences, in exactly this shape:
+{"steps":[{"n":1,"text":"short paraphrase of the step","status":"valid|unjustified|wrong","load_bearing":true,"note":"why"}],"holds":true,"first_break_step":null,"error_type":null,"confidence":"high|medium|low","summary":"at most two sentences"}
+
+"holds" is true only if the whole proof is correct. "error_type" is null when it holds, otherwise one of: wrong_technique, execution_gap, forgotten_fact, slip. "confidence" is how sure you are of your own verdict.`;
+
+export function buildJudgeUser(problem: Problem, studentSolution: string): string {
+  return [
+    `Problem (${problem.book} ${problem.number}):`,
+    problem.statement,
+    '',
+    'Reference solution:',
+    problem.solution ?? '(none)',
+    '',
+    "Student's proof:",
+    studentSolution,
+  ].join('\n');
+}
+
+/** Pull the first balanced {...} object out of a model reply. */
+export function extractJson(text: string): string | null {
+  const start = text.indexOf('{');
+  if (start < 0) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+export type ParsedVerdict = { ok: true; verdict: Verdict } | { ok: false; error: string };
+
+export function parseVerdict(text: string): ParsedVerdict {
+  const raw = extractJson(text);
+  if (!raw) return { ok: false, error: 'no JSON object in reply' };
+  let obj: any;
+  try {
+    obj = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'invalid JSON' };
+  }
+  if (!obj || !Array.isArray(obj.steps) || obj.steps.length === 0) return { ok: false, error: 'missing steps' };
+  const steps = [];
+  for (const [i, s] of obj.steps.entries()) {
+    if (!s || !STEP_STATUSES.includes(s.status)) return { ok: false, error: `bad status on step ${i + 1}` };
+    steps.push({
+      n: typeof s.n === 'number' ? s.n : i + 1,
+      text: String(s.text ?? ''),
+      status: s.status as StepStatus,
+      loadBearing: s.status === 'unjustified' ? s.load_bearing !== false : s.load_bearing === true,
+      note: String(s.note ?? ''),
+    });
+  }
+  if (typeof obj.holds !== 'boolean') return { ok: false, error: 'missing holds' };
+  const errorType = ERROR_TYPES.includes(obj.error_type) ? (obj.error_type as ErrorType) : null;
+  const confidence = CONFIDENCES.includes(obj.confidence) ? (obj.confidence as Confidence) : 'low';
+  const firstBreak = typeof obj.first_break_step === 'number' ? obj.first_break_step : null;
+  return {
+    ok: true,
+    verdict: { steps, holds: obj.holds, firstBreakStep: firstBreak, errorType, confidence, summary: String(obj.summary ?? '') },
+  };
+}
+
+/** Verdict confidence is capped by how much the reference solution can be trusted. */
+export function capConfidence(v: Verdict, trust: Trust): Verdict {
+  if (trust === 'book' || v.confidence === 'low') return v;
+  return { ...v, confidence: 'medium' };
+}
+
+/** A verdict is only issued at medium confidence or better, and only with a reference to judge against. */
+export function canIssueVerdict(v: Verdict, trust: Trust): boolean {
+  return trust !== 'none' && v.confidence !== 'low';
+}
+
+export function learnerSummary(skills: SkillState[], recent: Array<{ technique: string; outcome: Outcome; errorType: ErrorType | null }>): string {
+  const lines: string[] = [];
+  for (const s of skills) {
+    const tail = s.recent.length ? ` (recent: ${s.recent.join(', ')})` : '';
+    lines.push(`- ${techniqueLabel(s.technique)}: level ${s.level}/5${tail}`);
+  }
+  const errs = recent.filter((r) => r.errorType).slice(-5);
+  if (errs.length) lines.push(`- Recent error types: ${errs.map((e) => e.errorType).join(', ')}`);
+  return lines.join('\n');
+}

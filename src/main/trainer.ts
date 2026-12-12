@@ -1,0 +1,439 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  AttemptView, FinishResult, ProblemSummary, Settings, SettingsPatch, TodayInfo, UpcomingItem,
+} from '../shared/api';
+import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
+import { TECHNIQUES, techniqueLabel } from '../shared/techniques';
+import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
+import { applyOutcome, newSkill } from '../core/ladder';
+import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
+import { autoEscalate, HINT_NAMES, nextHintLevel, sessionDone, shouldSwitchToWorkedExamples } from '../core/session';
+import {
+  buildJudgeUser, buildTutorSystem, canIssueVerdict, capConfidence, JUDGE_SYSTEM, learnerSummary, parseVerdict,
+} from '../core/tutor';
+import type { AttemptRow, Store } from './db';
+import type { LlmFn } from './llm';
+
+export const DEFAULTS = { model: 'claude-sonnet-5-5', budgetMinutes: 60, stuckCapMinutes: 15 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_ACTIVE_GAP_SECONDS = 300;
+
+export interface TrainerDeps {
+  store: Store;
+  llm: LlmFn;
+  hasApiKey: () => boolean;
+  now?: () => Date;
+}
+
+export function localDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function seeded(seed: string): () => number {
+  let h = 1779033703 ^ seed.length;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 3432918353) << 13 | h >>> 19;
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const itemKey = (i: { problemId: string; mode: string }): string => `${i.problemId}|${i.mode}`;
+
+export class Trainer {
+  private store: Store;
+  constructor(private deps: TrainerDeps) {
+    this.store = deps.store;
+  }
+  private now(): Date {
+    return this.deps.now ? this.deps.now() : new Date();
+  }
+
+  // ---- settings ----
+  async getSettings(): Promise<Settings> {
+    return {
+      apiKeySet: this.deps.hasApiKey(),
+      model: this.store.getSetting('model') ?? DEFAULTS.model,
+      budgetMinutes: Number(this.store.getSetting('budgetMinutes') ?? DEFAULTS.budgetMinutes),
+      stuckCapMinutes: Number(this.store.getSetting('stuckCapMinutes') ?? DEFAULTS.stuckCapMinutes),
+    };
+  }
+  /** The API key itself is handled by the main process (encrypted storage); only the rest is saved here. */
+  async saveSettings(patch: SettingsPatch): Promise<Settings> {
+    if (patch.model !== undefined) {
+      if (!patch.model.trim()) throw new Error('Model name cannot be empty.');
+      this.store.setSetting('model', patch.model.trim());
+    }
+    if (patch.budgetMinutes !== undefined) {
+      if (!(patch.budgetMinutes >= 10 && patch.budgetMinutes <= 240)) throw new Error('Daily budget must be 10 to 240 minutes.');
+      this.store.setSetting('budgetMinutes', String(Math.round(patch.budgetMinutes)));
+    }
+    if (patch.stuckCapMinutes !== undefined) {
+      if (!(patch.stuckCapMinutes >= 5 && patch.stuckCapMinutes <= 60)) throw new Error('Stuck cap must be 5 to 60 minutes.');
+      this.store.setSetting('stuckCapMinutes', String(Math.round(patch.stuckCapMinutes)));
+    }
+    return this.getSettings();
+  }
+
+  // ---- library ----
+  private summarize(p: Problem): ProblemSummary {
+    const st = this.store.getState(p.id);
+    return {
+      id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
+      trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null,
+    };
+  }
+  async listProblems(): Promise<ProblemSummary[]> {
+    return this.store.allProblems().map((p) => this.summarize(p));
+  }
+  async addProblem(np: NewProblem): Promise<ProblemSummary> {
+    const book = np.book.trim();
+    const number = np.number.trim();
+    const statement = np.statement.trim();
+    if (!book || !number || !statement) throw new Error('Book, number and statement are required.');
+    const known = new Set(TECHNIQUES.map((t) => t.id));
+    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t))) throw new Error('Pick at least one technique from the list.');
+    const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
+    const p: Problem = {
+      id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
+      difficulty: Math.min(5, Math.max(1, Math.round(np.difficulty))), createdAt: this.now().toISOString(),
+    };
+    this.store.insertProblem(p);
+    return this.summarize(p);
+  }
+  async deleteProblem(id: string): Promise<void> {
+    this.store.deleteProblem(id);
+  }
+
+  // ---- today's session ----
+  private async budget(): Promise<number> {
+    return (await this.getSettings()).budgetMinutes;
+  }
+
+  private async ensureSession(): Promise<{ date: string; queue: QueueItem[]; switched: boolean }> {
+    const now = this.now();
+    const date = localDate(now);
+    const attempts = this.store.attemptsOn(date);
+    const existing = this.store.getSession(date);
+    // Until the first attempt starts, the queue is rebuilt so newly added problems show up. The seed keeps it stable.
+    if (existing && attempts.length > 0) return { date, ...existing };
+    const problems = this.store.allProblems();
+    const queue = buildQueue({
+      problems, states: this.store.allStates(), skills: this.store.allSkills(), now, budgetMinutes: await this.budget(),
+      rng: seeded(`${date}:${problems.length}`), attemptedToday: new Set(),
+    });
+    this.store.putSession(date, queue, false);
+    return { date, queue, switched: false };
+  }
+
+  private remaining(queue: QueueItem[], attempts: AttemptRow[]): QueueItem[] {
+    const done = new Set(attempts.filter((a) => a.phase === 'done').map(itemKey));
+    return queue.filter((i) => !done.has(itemKey(i)));
+  }
+
+  private label(i: QueueItem): string {
+    const p = this.store.getProblem(i.problemId);
+    return p ? `${p.book} ${p.number}` : 'Unknown problem';
+  }
+
+  async today(): Promise<TodayInfo> {
+    const s = await this.ensureSession();
+    const attempts = this.store.attemptsOn(s.date);
+    const rem = this.remaining(s.queue, attempts);
+    const inProgress = attempts.some((a) => a.phase !== 'done');
+    const minutesUsed = attempts.reduce((t, a) => t + a.activeSeconds, 0) / 60;
+    const budgetMinutes = await this.budget();
+    const graded = this.store.recentFinished(20).filter((a) => a.calibration !== null);
+    const upcoming: UpcomingItem[] = rem.slice(0, 3).map((i) => ({ problemId: i.problemId, label: this.label(i), kind: i.kind, mode: i.mode }));
+    return {
+      budgetMinutes,
+      minutesUsed: Math.round(minutesUsed * 10) / 10,
+      itemsDone: attempts.filter((a) => a.phase === 'done').length,
+      itemsRemaining: rem.length,
+      inProgress,
+      done: !inProgress && sessionDone({ minutesUsed, budgetMinutes, remainingItems: rem.length }),
+      workedExampleMode: s.switched,
+      upcoming,
+      problemCount: this.store.allProblems().length,
+      skills: [...this.store.allSkills().values()].sort((a, b) => a.technique.localeCompare(b.technique)),
+      overconfidenceRate: graded.length ? graded.filter((a) => a.calibration === 'overconfident').length / graded.length : null,
+    };
+  }
+
+  // ---- attempts ----
+  private attempt(id: string): AttemptRow {
+    const a = this.store.getAttempt(id);
+    if (!a) throw new Error('Unknown attempt.');
+    return a;
+  }
+
+  private touch(a: AttemptRow, now: Date): void {
+    const gap = Math.max(0, (now.getTime() - new Date(a.lastProgressAt).getTime()) / 1000);
+    a.activeSeconds += Math.min(gap, MAX_ACTIVE_GAP_SECONDS);
+    a.lastProgressAt = now.toISOString();
+  }
+
+  private sys(a: AttemptRow, content: string): void {
+    this.store.addMessage(a.id, { role: 'system', content, ts: this.now().toISOString() });
+  }
+
+  private summary(): string {
+    const recent = this.store.recentFinished(8).map((r) => ({
+      technique: this.store.getProblem(r.problemId)?.techniques[0] ?? '',
+      outcome: r.outcome as Outcome,
+      errorType: r.errorType,
+    }));
+    return learnerSummary([...this.store.allSkills().values()], recent.filter((r) => r.outcome));
+  }
+
+  private async askTutor(a: AttemptRow, extraUser?: string): Promise<void> {
+    const problem = this.store.getProblem(a.problemId)!;
+    if (!this.deps.hasApiKey()) {
+      this.sys(a, 'The tutor is offline: no API key is set. You can still write your solution and grade yourself.');
+      return;
+    }
+    let msgs = this.store
+      .messages(a.id)
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant', content: m.content }));
+    if (extraUser) msgs.push({ role: 'user', content: extraUser });
+    msgs = msgs.slice(-24);
+    while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+    if (msgs.length === 0) msgs = [{ role: 'user', content: "Let's begin." }];
+    const system = buildTutorSystem({
+      problem, hintLevel: a.hintLevel, mode: a.mode,
+      plan: a.planTechnique ? { technique: a.planTechnique, text: a.planText ?? '' } : null,
+      learnerSummary: this.summary(),
+    });
+    try {
+      const reply = await this.deps.llm({ system, messages: msgs, maxTokens: 600 });
+      this.store.addMessage(a.id, { role: 'tutor', content: reply.trim(), ts: this.now().toISOString() });
+    } catch (e) {
+      this.sys(a, `The tutor could not answer: ${(e as Error).message}`);
+    }
+  }
+
+  private async view(a: AttemptRow): Promise<AttemptView> {
+    const p = this.store.getProblem(a.problemId)!;
+    const settings = await this.getSettings();
+    const reveal = a.hintLevel >= 4 || a.phase === 'judged' || a.phase === 'done';
+    return {
+      id: a.id,
+      problem: { id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty },
+      kind: a.kind, mode: a.mode, phase: a.phase, hintLevel: a.hintLevel, maxHintLevel: p.solution ? 4 : 3,
+      plan: a.planTechnique ? { technique: a.planTechnique, text: a.planText ?? '' } : null,
+      messages: this.store.messages(a.id), startedAt: a.startedAt, stuckCapMinutes: settings.stuckCapMinutes,
+      referenceSolution: reveal ? p.solution : null, verdict: a.verdict, verdictWithheld: a.verdictWithheld,
+      selfGrade: a.selfGrade, tutorOnline: this.deps.hasApiKey(),
+    };
+  }
+
+  async startAttempt(): Promise<AttemptView | null> {
+    const s = await this.ensureSession();
+    const attempts = this.store.attemptsOn(s.date);
+    const open = attempts.find((a) => a.phase !== 'done');
+    if (open) return this.view(open);
+    const info = await this.today();
+    if (info.done) return null;
+    const next = this.remaining(s.queue, attempts)[0];
+    if (!next) return null;
+    const now = this.now().toISOString();
+    const worked = next.mode === 'worked_example';
+    const a: AttemptRow = {
+      id: randomUUID(), problemId: next.problemId, reviewOf: next.reviewOf ?? null, kind: next.kind, mode: next.mode,
+      sessionDate: s.date, startedAt: now, lastProgressAt: now, endedAt: null, activeSeconds: 0, hintLevel: worked ? 4 : 0,
+      phase: worked ? 'working' : 'plan', planTechnique: null, planText: null, solutionText: null, selfGrade: null,
+      verdict: null, verdictWithheld: null, outcome: null, errorType: null, disputed: false, calibration: null,
+    };
+    this.store.insertAttempt(a);
+    if (worked) {
+      this.sys(a, 'Worked example: you missed this one earlier. Follow the solution step by step and try to predict each next step.');
+      await this.askTutor(a, "Let's walk through this one together.");
+    }
+    return this.view(a);
+  }
+
+  async submitPlan(attemptId: string, technique: string, text: string): Promise<AttemptView> {
+    const a = this.attempt(attemptId);
+    if (a.phase !== 'plan') throw new Error('The plan was already submitted.');
+    if (!TECHNIQUES.some((t) => t.id === technique)) throw new Error('Pick a technique from the list.');
+    if (!text.trim()) throw new Error('Write a one-line plan first.');
+    this.touch(a, this.now());
+    a.planTechnique = technique;
+    a.planText = text.trim();
+    a.phase = 'working';
+    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${techniqueLabel(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
+    this.store.updateAttempt(a);
+    await this.askTutor(a);
+    return this.view(a);
+  }
+
+  async sendMessage(attemptId: string, text: string): Promise<AttemptView> {
+    const a = this.attempt(attemptId);
+    if (a.phase !== 'working') throw new Error('This attempt is not open for chat.');
+    if (!text.trim()) throw new Error('Write a message first.');
+    this.touch(a, this.now());
+    this.store.addMessage(a.id, { role: 'user', content: text.trim(), ts: this.now().toISOString() });
+    this.store.updateAttempt(a);
+    await this.askTutor(a);
+    return this.view(a);
+  }
+
+  private async applyHint(a: AttemptRow, level: 1 | 2 | 3 | 4, note?: string): Promise<void> {
+    a.hintLevel = level;
+    this.touch(a, this.now());
+    this.sys(a, `${note ? note + ' ' : ''}Hint level ${level} unlocked: ${HINT_NAMES[level]}.`);
+    this.store.updateAttempt(a);
+    await this.askTutor(a, `I'd like a hint at level ${level} (${HINT_NAMES[level]}). Give me exactly that much help and no more.`);
+  }
+
+  async requestHint(attemptId: string): Promise<AttemptView> {
+    const a = this.attempt(attemptId);
+    if (a.phase !== 'working') throw new Error('Hints are only available while you are working.');
+    const p = this.store.getProblem(a.problemId)!;
+    const next = nextHintLevel(a.hintLevel);
+    if (next === null || next > (p.solution ? 4 : 3)) throw new Error('No more hints are available for this problem.');
+    await this.applyHint(a, next as 1 | 2 | 3 | 4);
+    return this.view(a);
+  }
+
+  async pollStuck(attemptId: string): Promise<AttemptView> {
+    const a = this.attempt(attemptId);
+    if (a.phase === 'working' && a.mode === 'cold') {
+      const settings = await this.getSettings();
+      const idle = (this.now().getTime() - new Date(a.lastProgressAt).getTime()) / 60000;
+      const next = autoEscalate({ minutesSinceProgress: idle, capMinutes: settings.stuckCapMinutes, hintLevel: a.hintLevel });
+      const p = this.store.getProblem(a.problemId)!;
+      if (next !== null && next <= (p.solution ? 4 : 3)) {
+        await this.applyHint(a, next as 1 | 2 | 3, `No progress for ${Math.floor(idle)} minutes, so the hint level was raised.`);
+      }
+    }
+    return this.view(a);
+  }
+
+  private async judge(problem: Problem, solution: string): Promise<Verdict> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reply = await this.deps.llm({ system: JUDGE_SYSTEM, messages: [{ role: 'user', content: buildJudgeUser(problem, solution) }], maxTokens: 2500 });
+      const parsed = parseVerdict(reply);
+      if (parsed.ok) return capConfidence(parsed.verdict, problem.trust);
+    }
+    throw new Error('the verdict could not be read');
+  }
+
+  async submitSolution(attemptId: string, text: string, selfGrade: Outcome): Promise<AttemptView> {
+    const a = this.attempt(attemptId);
+    if (a.phase !== 'working' || a.mode !== 'cold') throw new Error('This attempt is not open for a solution.');
+    if (!text.trim()) throw new Error('Write your solution first.');
+    const p = this.store.getProblem(a.problemId)!;
+    this.touch(a, this.now());
+    a.solutionText = text.trim();
+    a.selfGrade = selfGrade;
+    let verdict: Verdict | null = null;
+    let withheld: string | null = null;
+    if (p.trust === 'none' || !p.solution) {
+      withheld = 'This problem has no reference solution, so there is nothing to judge against. Your self-grade stands.';
+    } else if (!this.deps.hasApiKey()) {
+      withheld = 'The tutor is offline, so there is no verdict. Your self-grade stands.';
+    } else {
+      try {
+        verdict = await this.judge(p, a.solutionText);
+        if (!canIssueVerdict(verdict, p.trust)) {
+          verdict = null;
+          withheld = 'The tutor is not confident enough to judge this one. Compare with the reference solution yourself and grade honestly.';
+        }
+      } catch (e) {
+        withheld = `No verdict: ${(e as Error).message}. Your self-grade stands.`;
+      }
+    }
+    a.verdict = verdict;
+    a.verdictWithheld = withheld;
+    a.phase = 'judged';
+    this.store.updateAttempt(a);
+    return this.view(a);
+  }
+
+  async finishAttempt(attemptId: string, errorType: ErrorType | null, disputed: boolean): Promise<FinishResult> {
+    const a = this.attempt(attemptId);
+    const now = this.now();
+    const p = this.store.getProblem(a.problemId)!;
+    const nothing = { outcome: null, errorType: null, nextAction: null, skillChange: null, nextReview: null, calibration: null, switchedToWorkedExamples: false } as const;
+
+    if (a.mode === 'worked_example') {
+      if (a.phase !== 'working') throw new Error('This attempt is already finished.');
+      this.touch(a, now);
+      a.phase = 'done';
+      a.endedAt = now.toISOString();
+      this.store.updateAttempt(a);
+      const st = this.store.getState(a.problemId);
+      if (st) {
+        st.mode = 'cold';
+        this.store.putState(st);
+      }
+      return { ...nothing, nextReview: st?.card?.due ?? null, today: await this.today() };
+    }
+
+    if (a.phase !== 'judged') throw new Error('Submit your solution before finishing.');
+    const holds = a.verdict ? verdictHolds(a.verdict) : null;
+    const outcome = finalOutcome({ hintLevel: a.hintLevel, holds, selfGrade: a.selfGrade ?? 'miss' });
+    const err: ErrorType | null = outcome === 'hit' ? null : errorType ?? a.verdict?.errorType ?? null;
+    const cal = a.selfGrade ? calibration(a.selfGrade, outcome) : null;
+    this.touch(a, now);
+    a.phase = 'done';
+    a.endedAt = now.toISOString();
+    a.outcome = outcome;
+    a.errorType = err;
+    a.disputed = disputed;
+    a.calibration = cal;
+    this.store.updateAttempt(a);
+
+    const st: ProblemState = this.store.getState(a.problemId) ?? { problemId: a.problemId, card: null, mode: 'cold', lastOutcome: null, lastAttemptAt: null, attempts: 0 };
+    st.card = reviewCard(st.card, outcome, now);
+    st.mode = outcome === 'miss' ? 'worked_example' : 'cold';
+    st.lastOutcome = outcome;
+    st.lastAttemptAt = now.toISOString();
+    st.attempts += 1;
+    this.store.putState(st);
+
+    if (a.reviewOf) {
+      const rs = this.store.getState(a.reviewOf);
+      if (rs) {
+        rs.card = reviewCard(rs.card, outcome, now);
+        this.store.putState(rs);
+      }
+    }
+
+    let skillChange: FinishResult['skillChange'] = null;
+    const tech = p.techniques[0];
+    if (tech) {
+      const before = this.store.allSkills().get(tech) ?? newSkill(tech);
+      const after = applyOutcome(before, outcome);
+      this.store.putSkill(after);
+      if (after.level !== before.level) skillChange = { technique: tech, from: before.level, to: after.level };
+    }
+
+    // Two misses in a row with the same error type: stop grinding and switch the rest of today to worked examples.
+    let switched = false;
+    const session = this.store.getSession(a.sessionDate);
+    const todayDone = this.store.attemptsOn(a.sessionDate).filter((x) => x.phase === 'done' && x.mode === 'cold' && x.outcome);
+    if (session && !session.switched && shouldSwitchToWorkedExamples(todayDone.map((x) => ({ outcome: x.outcome as Outcome, errorType: x.errorType })))) {
+      const doneKeys = new Set(this.store.attemptsOn(a.sessionDate).filter((x) => x.phase === 'done').map(itemKey));
+      const kept = session.queue.filter((i) => doneKeys.has(itemKey(i)));
+      const worked: QueueItem[] = todayDone
+        .filter((x) => x.outcome === 'miss')
+        .map((x) => ({ problemId: x.problemId, kind: 'review' as const, mode: 'worked_example' as const }))
+        .filter((i) => !kept.some((k) => itemKey(k) === itemKey(i)));
+      this.store.putSession(a.sessionDate, [...kept, ...worked], true);
+      switched = true;
+    }
+
+    return {
+      outcome, errorType: err, nextAction: err ? NEXT_ACTION[err] : null, skillChange, nextReview: st.card?.due ?? null,
+      calibration: cal, switchedToWorkedExamples: switched, today: await this.today(),
+    };
+  }
+}

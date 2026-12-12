@@ -1,0 +1,114 @@
+import type { ChatMessage, ErrorType, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem, SkillState, Trust, Verdict } from './types';
+
+export interface Settings {
+  apiKeySet: boolean;
+  model: string;
+  budgetMinutes: number;
+  stuckCapMinutes: number;
+}
+
+export interface SettingsPatch {
+  apiKey?: string;
+  model?: string;
+  budgetMinutes?: number;
+  stuckCapMinutes?: number;
+}
+
+export interface ProblemSummary {
+  id: string;
+  book: string;
+  number: string;
+  statement: string;
+  techniques: string[];
+  difficulty: number;
+  trust: Trust;
+  hasSolution: boolean;
+  attempts: number;
+  lastOutcome: Outcome | null;
+}
+
+export interface UpcomingItem {
+  problemId: string;
+  label: string;
+  kind: 'review' | 'core' | 'stretch' | 'new';
+  mode: ItemMode;
+}
+
+export interface TodayInfo {
+  budgetMinutes: number;
+  minutesUsed: number;
+  itemsDone: number;
+  itemsRemaining: number;
+  inProgress: boolean;
+  done: boolean;
+  workedExampleMode: boolean;
+  upcoming: UpcomingItem[];
+  problemCount: number;
+  skills: SkillState[];
+  /** Share of the last 20 self-graded attempts where the user graded themselves above the final outcome. */
+  overconfidenceRate: number | null;
+}
+
+export interface AttemptView {
+  id: string;
+  problem: Pick<Problem, 'id' | 'book' | 'number' | 'statement' | 'techniques' | 'difficulty'>;
+  kind: 'review' | 'core' | 'stretch' | 'new';
+  mode: ItemMode;
+  phase: Phase;
+  hintLevel: HintLevel;
+  maxHintLevel: HintLevel;
+  plan: { technique: string; text: string } | null;
+  messages: ChatMessage[];
+  startedAt: string;
+  stuckCapMinutes: number;
+  /** Set once the full solution is unlocked, or after the solution is submitted. */
+  referenceSolution: string | null;
+  verdict: Verdict | null;
+  /** Why no verdict was issued, when the phase is judged and verdict is null. */
+  verdictWithheld: string | null;
+  selfGrade: Outcome | null;
+  tutorOnline: boolean;
+}
+
+export interface FinishResult {
+  outcome: Outcome | null;
+  errorType: ErrorType | null;
+  nextAction: string | null;
+  skillChange: { technique: string; from: number; to: number } | null;
+  nextReview: string | null;
+  calibration: 'agree' | 'overconfident' | 'underconfident' | null;
+  switchedToWorkedExamples: boolean;
+  today: TodayInfo;
+}
+
+export interface Api {
+  getSettings(): Promise<Settings>;
+  saveSettings(patch: SettingsPatch): Promise<Settings>;
+  listProblems(): Promise<ProblemSummary[]>;
+  addProblem(p: NewProblem): Promise<ProblemSummary>;
+  deleteProblem(id: string): Promise<void>;
+  today(): Promise<TodayInfo>;
+  startAttempt(): Promise<AttemptView | null>;
+  submitPlan(attemptId: string, technique: string, text: string): Promise<AttemptView>;
+  sendMessage(attemptId: string, text: string): Promise<AttemptView>;
+  requestHint(attemptId: string): Promise<AttemptView>;
+  pollStuck(attemptId: string): Promise<AttemptView>;
+  submitSolution(attemptId: string, text: string, selfGrade: Outcome): Promise<AttemptView>;
+  finishAttempt(attemptId: string, errorType: ErrorType | null, disputed: boolean): Promise<FinishResult>;
+}
+
+export const API_METHODS: Array<keyof Api> = [
+  'getSettings',
+  'saveSettings',
+  'listProblems',
+  'addProblem',
+  'deleteProblem',
+  'today',
+  'startAttempt',
+  'submitPlan',
+  'sendMessage',
+  'requestHint',
+  'pollStuck',
+  'submitSolution',
+  'finishAttempt',
+];

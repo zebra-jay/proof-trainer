@@ -1,5 +1,5 @@
 import type { Confidence, ErrorType, HintLevel, ItemMode, Outcome, Problem, SkillState, StepStatus, Trust, Verdict } from '../shared/types';
-import { techniqueLabel } from '../shared/techniques';
+import { subjectForTechnique, techniqueLabelFor } from '../shared/subjects';
 import { HINT_NAMES } from './session';
 
 const ERROR_TYPES: ErrorType[] = ['wrong_technique', 'execution_gap', 'forgotten_fact', 'slip'];
@@ -25,7 +25,7 @@ export interface TutorContext {
 export function buildTutorSystem(ctx: TutorContext): string {
   const { problem, hintLevel, mode, plan } = ctx;
   const lines: string[] = [
-    'You are a Socratic tutor for proof-based abstract algebra. The student does the work; you ask questions that move them forward.',
+    `You are a Socratic tutor for proof-based ${subjectForTechnique(problem.techniques[0] ?? '')?.label ?? 'mathematics'}. The student does the work; you ask questions that move them forward.`,
     '',
     'Rules:',
     '- Never reveal the solution, a key step, or the technique beyond what the unlocked hint level allows.',
@@ -54,7 +54,7 @@ export function buildTutorSystem(ctx: TutorContext): string {
     lines.push('There is no reference solution for this problem. Do not claim to know the full answer; ask questions and reason with the student.', '');
   }
   if (plan) {
-    lines.push(`Student's chosen technique: ${techniqueLabel(plan.technique)}.`, `Student's plan: ${plan.text}`, '');
+    lines.push(`Student's chosen technique: ${techniqueLabelFor(plan.technique)}.`, `Student's plan: ${plan.text}`, '');
   }
   if (ctx.learnerSummary) lines.push('About this student:', ctx.learnerSummary);
   return lines.join('\n');

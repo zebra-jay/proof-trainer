@@ -12,6 +12,14 @@ Proof Trainer accepts JSON problem packs so that exercise extraction and profili
 
 See [problem-import.example.json](./problem-import.example.json) for a complete example.
 
+## Prompt for a chat model
+
+Upload one textbook section and its corresponding solutions, then provide the JSON Schema and use this instruction:
+
+> Create one Proof Trainer problem pack in JSON using the supplied schema. Transcribe every exercise in this section faithfully, preserving exercise numbers, subparts and mathematical notation in LaTeX. Match each reference solution by exercise number; use null when no solution is supplied. For every exercise, estimate difficulty on the cross-book 0–100 scale and profile solution steps, solution word count, argument types, named theorems, atomic skills, prerequisites, confidence and a concise rationale. Do not invent missing solution steps, theorems or prerequisites. Use only technique IDs from the selected subject's technique list. Keep the section as one pack, use the exact subjectId, and return JSON only without Markdown fences. If a field is uncertain, lower confidence and explain the uncertainty rather than guessing.
+
+Before importing, compare a sample of transcribed statements and solutions with the source pages. Scanned math can be misread; the app validates structure, not mathematical transcription.
+
 ## Important details
 
 - The root `subjectId` must match a built-in subject ID or a custom subject already present in the app.

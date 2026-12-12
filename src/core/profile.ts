@@ -69,3 +69,39 @@ export function buildProfileRequest(input: { book: string; section?: string; num
     'Profile this exercise. Return the required JSON object.',
   ].join('\\n');
 }
+
+
+/** Batch profile one import in one model request to avoid one API call per exercise. */
+export const PROFILE_BATCH_SYSTEM = `You are a mathematical exercise analyst. Profile every supplied exercise for a long-term proof-training system. Return JSON only in the shape {"profiles":[{"number":"...","difficulty":0,"solutionSteps":null,"solutionWords":null,"argumentTypes":[],"theorems":[],"skills":[],"prerequisites":[],"confidence":"low","rationale":"..."}]}.
+
+Use a cross-book difficulty scale: 0 routine recall, 20 standard one-idea exercise, 40 multi-step undergraduate exercise, 60 demanding proof combining several ideas, 80 advanced synthesis, 100 exceptional/research-level. Judge mathematical work, not book reputation. Count meaningful logical steps and approximate solution word count only when a reference solution is supplied; otherwise use null. Classify argument types only from: direct, contradiction, contrapositive, induction, construction, counterexample, case_analysis, bijection, computation, structural, extremal. Extract named theorems explicitly used, atomic skills, and prerequisites that must already be known. Do not invent theorem names or prerequisites. Separate prerequisites from skills exercised. Confidence high with a clear book solution, medium when statement strongly determines the profile, low when key evidence is absent. Include a concise rationale. Preserve each exercise number exactly.`;
+
+export function parseProfileBatch(text: string, candidates: import('./importer').Candidate[]): import('./importer').Candidate[] {
+  const start = text.indexOf('{');
+  if (start < 0) return candidates;
+  let depth = 0, quoted = false, escaped = false, end = -1;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) { if (escaped) escaped = false; else if (ch === '\\\\') escaped = true; else if (ch === '"') quoted = false; continue; }
+    if (ch === '"') quoted = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) { end = i + 1; break; }
+  }
+  if (end < 0) return candidates;
+  try {
+    const parsed = JSON.parse(text.slice(start, end)) as { profiles?: Array<Record<string, unknown> & { number?: string }> };
+    if (!Array.isArray(parsed.profiles)) return candidates;
+    const byNumber = new Map<string, import('../shared/types').ProblemProfile>();
+    for (const item of parsed.profiles) {
+      if (typeof item.number !== 'string') continue;
+      const profile = parseProblemProfile(item);
+      if (profile) byNumber.set(item.number.trim().toLowerCase(), profile);
+    }
+    return candidates.map((candidate) => ({
+      ...candidate,
+      profile: byNumber.get(candidate.number.trim().toLowerCase()) ?? null,
+    }));
+  } catch {
+    return candidates;
+  }
+}

@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { SUBJECT_PRESETS } from '../shared/subjects';
+import { parseProblemFile } from './problem-file';
+
+const pack = (overrides: Record<string, unknown> = {}) => JSON.stringify({
+  format: 'proof-trainer-problems',
+  version: 1,
+  book: 'Linear Algebra Done Right',
+  subjectId: 'linear_algebra',
+  section: 'Vector spaces',
+  problems: [{
+    number: '1.1',
+    statement: 'Prove that the zero vector is unique.',
+    solution: 'Suppose 0 and 0\' are additive identities...',
+    techniques: ['la_vector_spaces'],
+    profile: {
+      difficulty: 18, solutionSteps: 3, solutionWords: 42, argumentTypes: ['direct'],
+      theorems: ['Uniqueness of additive identity'], skills: ['Use vector-space axioms'],
+      prerequisites: ['Field operations'], confidence: 'high', rationale: 'A direct axiom check.',
+    },
+  }],
+  ...overrides,
+});
+
+describe('offline problem file', () => {
+  it('parses a valid pack and maps global difficulty to the scheduler scale', () => {
+    const parsed = parseProblemFile(pack(), SUBJECT_PRESETS);
+    expect(parsed.book).toBe('Linear Algebra Done Right');
+    expect(parsed.problems[0].difficulty).toBe(1);
+    expect(parsed.problems[0].profile?.solutionSteps).toBe(3);
+    expect(parsed.problems[0].profile?.theorems).toContain('Uniqueness of additive identity');
+  });
+
+  it('rejects unsupported versions and unknown subjects', () => {
+    expect(() => parseProblemFile(pack({ version: 2 }), SUBJECT_PRESETS)).toThrow(/Unsupported file format/);
+    expect(() => parseProblemFile(pack({ subjectId: 'not-a-subject' }), SUBJECT_PRESETS)).toThrow(/Unknown subject/);
+  });
+
+  it('rejects techniques from a different subject and duplicate exercise numbers', () => {
+    const crossSubject = JSON.parse(pack());
+    crossSubject.problems[0].techniques = ['subgroup_test'];
+    expect(() => parseProblemFile(JSON.stringify(crossSubject), SUBJECT_PRESETS)).toThrow(/belonging to Linear algebra/);
+    const duplicate = JSON.parse(pack());
+    duplicate.problems.push({ ...duplicate.problems[0], number: '1.1.' });
+    expect(() => parseProblemFile(JSON.stringify(duplicate), SUBJECT_PRESETS)).toThrow(/duplicated/);
+  });
+
+  it('rejects missing or malformed profiles instead of silently downgrading them', () => {
+    const invalid = JSON.parse(pack());
+    delete invalid.problems[0].profile;
+    expect(() => parseProblemFile(JSON.stringify(invalid), SUBJECT_PRESETS)).toThrow(/profile is missing or invalid/);
+  });
+});

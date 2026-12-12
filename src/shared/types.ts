@@ -39,6 +39,7 @@ export interface Problem {
   difficulty: number;
   createdAt: string;
   profile?: ProblemProfile | null;
+  sliceId?: string | null;
 }
 
 export interface NewProblem {

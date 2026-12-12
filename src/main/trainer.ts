@@ -322,7 +322,7 @@ export class Trainer {
     a.planTechnique = technique;
     a.planText = text.trim();
     a.phase = 'working';
-    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${techniqueLabel(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
+    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${techniqueLabelFor(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
     this.store.updateAttempt(a);
     await this.askTutor(a);
     return this.view(a);

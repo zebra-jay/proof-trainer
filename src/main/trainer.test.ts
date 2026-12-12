@@ -123,6 +123,20 @@ describe('offline problem-pack import', () => {
     expect(h.calls).toHaveLength(0);
   });
 
+  it('records self-grades and schedules reviews without calling the model', async () => {
+    const h = setup({ hasKey: false });
+    await h.trainer.addProblem(np('offline-review'));
+    const attempt = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(attempt.id, 'subgroup_test', 'Use the definition');
+    const judged = await h.trainer.submitSolution(attempt.id, 'A complete proof.', 'hit');
+    expect(judged.verdict).toBeNull();
+    expect(judged.verdictWithheld).toMatch(/offline/);
+    const result = await h.trainer.finishAttempt(attempt.id, null, false);
+    expect(result.outcome).toBe('hit');
+    expect(result.nextReview).toBeTruthy();
+    expect(h.calls).toHaveLength(0);
+  });
+
   it('previews and imports the profile as a single slice without an API key', async () => {
     const { trainer, calls } = setup({ hasKey: false });
     const preview = await trainer.previewProblemJson(rawPack());

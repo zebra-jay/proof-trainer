@@ -21,6 +21,7 @@ interface Row {
 export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'library') => void }) {
   const [pdf, setPdf] = useState<PickedPdf | null>(null);
   const [book, setBook] = useState('');
+  const [section, setSection] = useState('');
   const [subjectId, setSubjectId] = useState('abstract_algebra');
   const [subjects, setSubjects] = useState<SubjectDefinition[]>(SUBJECT_PRESETS);
   const [from, setFrom] = useState('');
@@ -59,6 +60,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
       const hasAnswers = aFrom.trim() !== '' || aTo.trim() !== '';
       const p = await window.api.previewImport({
         book,
+        section,
         subjectId,
         from: Number(from),
         to: Number(to),
@@ -95,8 +97,9 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
       const r = await window.api.commitImport(
         book,
         chosen.map((c) => ({ book, number: c.number, statement: c.statement, solution: c.solution.trim() || null, techniques: [c.technique], difficulty: c.difficulty, profile: c.profile })),
+        section,
       );
-      setDone(`Added ${r.added} problems${r.skipped ? `, skipped ${r.skipped} already in the library` : ''}.`);
+      setDone(`Added ${r.added} problems${r.skipped ? `, skipped ${r.skipped} already in the library` : ''}. Slice is ${r.sliceStatus ?? 'not created'}.`);
       setPreview(null);
       setRows([]);
       onChange();
@@ -124,8 +127,10 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
             <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
               {subjects.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
-            <label>Book name (problems are grouped by this)</label>
+            <label>Book name</label>
             <input value={book} onChange={(e) => setBook(e.target.value)} />
+            <label>Section / material slice name</label>
+            <input value={section} onChange={(e) => setSection(e.target.value)} placeholder="e.g. 2.1 Vector spaces" />
             <div className="row">
               <div style={{ width: 150 }}><label>Problem pages: from</label><input type="number" min={1} value={from} onChange={(e) => setFrom(e.target.value)} /></div>
               <div style={{ width: 150 }}><label>to</label><input type="number" min={1} value={to} onChange={(e) => setTo(e.target.value)} /></div>

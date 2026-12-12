@@ -131,7 +131,7 @@ export class Trainer {
     if (!b) throw new Error('Book name is required.');
     if (items.length === 0) throw new Error('Nothing selected to add.');
     if (items.length > MAX_PROBLEMS_PER_IMPORT) throw new Error(`At most ${MAX_PROBLEMS_PER_IMPORT} problems per import.`);
-    const known = new Set(TECHNIQUES.map((t) => t.id));
+    const known = new Set(ALL_TECHNIQUES.map((t) => t.id));
     const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
     const toAdd: Problem[] = [];
     let skipped = 0;

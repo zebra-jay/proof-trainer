@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import Database from 'better-sqlite3';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API_METHODS } from '../shared/api';
 import type { NewProblem } from '../shared/types';
@@ -308,6 +311,72 @@ describe('degraded modes', () => {
     expect(v.phase).toBe('working');
     expect(v.messages.at(-1)).toMatchObject({ role: 'system' });
     expect(v.messages.at(-1)!.content).toContain('boom');
+  });
+});
+
+describe('legacy slice migration', () => {
+  it('assigns existing problems to at most three active slices without dropping them', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'proof-trainer-legacy-'));
+    const path = join(directory, 'legacy.db');
+    const legacy = new Database(path);
+    legacy.exec(`CREATE TABLE problems (
+      id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
+      solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL
+    )`);
+    const insert = legacy.prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at) VALUES(?,?,?,?,?,?,?,?,?)');
+    for (let i = 1; i <= 4; i++) insert.run('p' + i, 'Book ' + i, '1', 'Prove it.', 'Proof.', 'book', JSON.stringify(['subgroup_test']), 1, '2026-12-12T10:00:00.000Z');
+    legacy.close();
+
+    const store = new Store(openDb(path));
+    try {
+      const problems = store.allProblems();
+      const slices = store.listSlices();
+      expect(problems).toHaveLength(4);
+      expect(problems.every((problem) => !!problem.sliceId)).toBe(true);
+      expect(slices).toHaveLength(4);
+      expect(slices.filter((slice) => slice.status === 'active')).toHaveLength(3);
+      expect(slices.filter((slice) => slice.status === 'queued')).toHaveLength(1);
+    } finally {
+      store.db.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('material slice lifecycle', () => {
+  it('keeps only three slices active and excludes queued material from today', async () => {
+    const { trainer } = setup();
+    for (let i = 1; i <= 4; i++) {
+      await trainer.commitImport('Book ' + i, [np('1')], 'Section ' + i);
+    }
+    const slices = await trainer.listSlices();
+    expect(slices.map((slice) => slice.status)).toEqual(['active', 'active', 'active', 'queued']);
+    const today = await trainer.today();
+    expect(today.upcoming.some((item) => item.label.startsWith('Book 4'))).toBe(false);
+    await expect(trainer.activateSlice(slices[3].id)).rejects.toThrow(/At most 3/);
+  });
+
+  it('activates the oldest queued slice when an active slice is retired', async () => {
+    const { trainer } = setup();
+    for (let i = 1; i <= 4; i++) await trainer.commitImport('Book ' + i, [np('1')], 'Section ' + i);
+    const before = await trainer.listSlices();
+    const after = await trainer.retireSlice(before[0].id);
+    expect(after.find((slice) => slice.id === before[0].id)?.status).toBe('retired');
+    expect(after.find((slice) => slice.id === before[3].id)?.status).toBe('active');
+    expect(after.filter((slice) => slice.status === 'active')).toHaveLength(3);
+  });
+
+  it('marks a slice stable after all its problems have a clean no-hint hit', async () => {
+    const h = setup();
+    const committed = await h.trainer.commitImport('Linear Algebra', [np('1', { techniques: ['la_vector_spaces'] })], 'Vector spaces');
+    const attempt = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(attempt.id, 'la_vector_spaces', 'Apply the definition');
+    await h.trainer.submitSolution(attempt.id, 'A proof.', 'hit');
+    await h.trainer.finishAttempt(attempt.id, null, false);
+    const slice = (await h.trainer.listSlices()).find((item) => item.id === committed.sliceId);
+    expect(slice?.status).toBe('stable');
+    expect(slice?.attemptedCount).toBe(1);
+    expect(slice?.cleanHitCount).toBe(1);
   });
 });
 

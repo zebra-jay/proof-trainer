@@ -30,6 +30,8 @@ export interface ProblemSummary {
   lastOutcome: Outcome | null;
   profile: ProblemProfile | null;
   subjectId: string;
+  sliceId: string | null;
+  sliceStatus: 'queued' | 'active' | 'stable' | 'retired' | null;
 }
 
 export interface UpcomingItem {
@@ -82,6 +84,7 @@ export interface PickedPdf {
 
 export interface ImportRequest {
   book: string;
+  section?: string;
   subjectId?: string;
   from: number;
   to: number;
@@ -91,6 +94,7 @@ export interface ImportRequest {
 
 export interface ImportPreview {
   book: string;
+  section: string;
   candidates: Candidate[];
   warnings: string[];
   matchedAnswers: number;
@@ -100,6 +104,20 @@ export interface ImportPreview {
 export interface ImportCommitResult {
   added: number;
   skipped: number;
+  sliceId: string | null;
+  sliceStatus: 'queued' | 'active' | 'stable' | 'retired' | null;
+}
+
+export interface SliceSummary {
+  id: string;
+  subjectId: string;
+  subjectLabel: string;
+  book: string;
+  section: string;
+  status: 'queued' | 'active' | 'stable' | 'retired';
+  problemCount: number;
+  attemptedCount: number;
+  cleanHitCount: number;
 }
 
 export interface FinishResult {
@@ -117,6 +135,9 @@ export interface Api {
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch): Promise<Settings>;
   listProblems(): Promise<ProblemSummary[]>;
+  listSlices(): Promise<SliceSummary[]>;
+  activateSlice(id: string): Promise<SliceSummary[]>;
+  retireSlice(id: string): Promise<SliceSummary[]>;
   listSubjects(): Promise<SubjectDefinition[]>;
   addSubject(name: string, techniqueLabels: string[]): Promise<SubjectDefinition>;
   addProblem(p: NewProblem): Promise<ProblemSummary>;
@@ -131,13 +152,16 @@ export interface Api {
   finishAttempt(attemptId: string, errorType: ErrorType | null, disputed: boolean): Promise<FinishResult>;
   pickPdf(): Promise<PickedPdf | null>;
   previewImport(req: ImportRequest): Promise<ImportPreview>;
-  commitImport(book: string, items: NewProblem[]): Promise<ImportCommitResult>;
+  commitImport(book: string, items: NewProblem[], section?: string): Promise<ImportCommitResult>;
 }
 
 export const API_METHODS: Array<keyof Api> = [
   'getSettings',
   'saveSettings',
   'listProblems',
+  'listSlices',
+  'activateSlice',
+  'retireSlice',
   'listSubjects',
   'addSubject',
   'addProblem',

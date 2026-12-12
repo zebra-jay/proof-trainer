@@ -190,11 +190,11 @@ describe('commitImport', () => {
   it('adds problems with trust from the solution, skips duplicates, and is all-or-nothing on bad input', async () => {
     const h = setup();
     const r = await h.trainer.commitImport('A', [item('1', { solution: 'proof' }), item('2'), item('2')]);
-    expect(r).toEqual({ added: 2, skipped: 1 });
+    expect(r).toMatchObject({ added: 2, skipped: 1, sliceId: expect.any(String), sliceStatus: 'active' });
     const list = await h.trainer.listProblems();
     expect(list.find((p) => p.number === '1')!.trust).toBe('book');
     expect(list.find((p) => p.number === '2')!.trust).toBe('none');
-    expect(await h.trainer.commitImport('A', [item('1'), item('9')])).toEqual({ added: 1, skipped: 1 });
+    expect(await h.trainer.commitImport('A', [item('1'), item('9')])).toMatchObject({ added: 1, skipped: 1, sliceId: r.sliceId, sliceStatus: 'active' });
     await expect(h.trainer.commitImport('A', [item('10'), item('11', { techniques: [] })])).rejects.toThrow(/technique/);
     expect((await h.trainer.listProblems()).some((p) => p.number === '10')).toBe(false);
     await expect(h.trainer.commitImport('A', [])).rejects.toThrow(/Nothing/);

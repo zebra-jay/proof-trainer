@@ -159,7 +159,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
                 {r.profile && <span className="pill">profile {r.profile.difficulty}/100 · {r.profile.confidence}</span>}
                 <span className="grow" />
                 <select style={{ width: 'auto' }} value={r.technique} onChange={(e) => patch(i, { technique: e.target.value })}>
-                  {TECHNIQUES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  {SUBJECT_PRESETS.find((subject) => subject.id === subjectId)?.techniques.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                 </select>
                 <select style={{ width: 'auto' }} value={r.difficulty} onChange={(e) => patch(i, { difficulty: Number(e.target.value) })}>
                   {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>difficulty {n}</option>)}

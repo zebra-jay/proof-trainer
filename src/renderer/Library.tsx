@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ProblemSummary } from '../shared/api';
-import { SUBJECT_PRESETS, techniquesForSubject, techniqueLabelFor } from '../shared/subjects';
+import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { MathText } from './Math';
 
 export function Library({ onChange }: { onChange: () => void }) {
   const [items, setItems] = useState<ProblemSummary[]>([]);
   const [book, setBook] = useState('');
   const [subjectId, setSubjectId] = useState('abstract_algebra');
+  const [subjects, setSubjects] = useState<SubjectDefinition[]>(SUBJECT_PRESETS);
+  const [subjectName, setSubjectName] = useState('');
+  const [techniqueNames, setTechniqueNames] = useState('');
   const [number, setNumber] = useState('');
   const [statement, setStatement] = useState('');
   const [solution, setSolution] = useState('');
@@ -14,10 +17,29 @@ export function Library({ onChange }: { onChange: () => void }) {
   const [difficulty, setDifficulty] = useState(2);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => setItems(await window.api.listProblems()), []);
+  const load = useCallback(async () => {
+    const [problems, catalog] = await Promise.all([window.api.listProblems(), window.api.listSubjects()]);
+    setItems(problems);
+    setSubjects(catalog);
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function addSubject() {
+    try {
+      const labels = techniqueNames.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+      const created = await window.api.addSubject(subjectName, labels);
+      setSubjects(await window.api.listSubjects());
+      setSubjectId(created.id);
+      setTech([]);
+      setSubjectName('');
+      setTechniqueNames('');
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    }
+  }
 
   async function add() {
     try {
@@ -47,7 +69,7 @@ export function Library({ onChange }: { onChange: () => void }) {
       <div className="card">
         <label>Subject</label>
         <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setTech([]); }}>
-          {SUBJECT_PRESETS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          {subjects.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
         <div className="row">
           <div className="grow"><label>Book</label><input value={book} onChange={(e) => setBook(e.target.value)} placeholder="Artin, Algebra" /></div>
@@ -65,7 +87,7 @@ export function Library({ onChange }: { onChange: () => void }) {
         <textarea value={solution} onChange={(e) => setSolution(e.target.value)} />
         <label>Techniques (the first one you tick is the primary)</label>
         <div className="row">
-          {techniquesForSubject(subjectId).map((t) => (
+          {(subjects.find((s) => s.id === subjectId)?.techniques ?? []).map((t) => (
             <label key={t.id} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, color: 'var(--ink)' }}>
               <input
                 type="checkbox"
@@ -81,6 +103,15 @@ export function Library({ onChange }: { onChange: () => void }) {
         <div style={{ marginTop: 12 }}><button className="btn" onClick={add}>Add problem</button></div>
       </div>
 
+      <div className="card">
+        <h2>Subjects and techniques</h2>
+        <p className="sub">Add a custom subject and list one technique per line. Existing problems and built-in curricula are left unchanged.</p>
+        <label>Subject name</label>
+        <input value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="e.g. Topology" />
+        <label>Techniques (one per line)</label>
+        <textarea value={techniqueNames} onChange={(e) => setTechniqueNames(e.target.value)} placeholder={"Open and closed sets\nCompactness\nConnectedness"} />
+        <button className="btn" disabled={!subjectName.trim() || !techniqueNames.trim()} onClick={addSubject}>Add subject</button>
+      </div>
       <h2>{items.length} problems</h2>
       {items.length === 0 ? (
         <div className="empty">Nothing here yet.</div>
@@ -97,7 +128,7 @@ export function Library({ onChange }: { onChange: () => void }) {
             </div>
             <div className="statement"><MathText text={p.statement} /></div>
             {p.profile && <div className="sub">{p.profile.argumentTypes.join(', ')} · {p.profile.solutionSteps === null ? 'no reference step count' : p.profile.solutionSteps + ' solution steps'} · {p.profile.confidence} confidence</div>}
-            <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{techniqueLabelFor(t)}</span>)}</div>
+            <div style={{ marginTop: 6 }}>{p.techniques.map((t) => <span key={t} className="pill" style={{ marginRight: 4 }}>{subjects.flatMap((subject) => subject.techniques).find((technique) => technique.id === t)?.label ?? t}</span>)}</div>
           </div>
         ))
       )}

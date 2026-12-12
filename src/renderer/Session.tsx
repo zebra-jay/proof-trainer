@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AttemptView, FinishResult } from '../shared/api';
 import type { ErrorType, Outcome } from '../shared/types';
-import { ALL_TECHNIQUES, techniqueLabelFor } from '../shared/subjects';
+import type { Technique } from '../shared/techniques';
+
 import { ERROR_LABELS } from '../core/grading';
 import { HINT_NAMES } from '../core/session';
 import { MathText } from './Math';
@@ -105,7 +106,7 @@ export function Session({ onExit }: { onExit: () => void }) {
   );
 }
 
-function PlanForm({ busy, techniques, onSubmit }: { busy: boolean; techniques: string[]; onSubmit: (tech: string, text: string) => void }) {
+function PlanForm({ busy, techniques, onSubmit }: { busy: boolean; techniques: Technique[]; onSubmit: (tech: string, text: string) => void }) {
   const [tech, setTech] = useState('');
   const [text, setText] = useState('');
   return (
@@ -115,7 +116,7 @@ function PlanForm({ busy, techniques, onSubmit }: { busy: boolean; techniques: s
       <label>Technique</label>
       <select value={tech} onChange={(e) => setTech(e.target.value)}>
         <option value="">Choose…</option>
-        {ALL_TECHNIQUES.filter((t) => techniques.includes(t.id)).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        {techniques.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
       <label>One-line plan</label>
       <input value={text} onChange={(e) => setText(e.target.value)} />
@@ -250,7 +251,7 @@ function Result({ result, onNext, onExit }: { result: FinishResult; onNext: () =
       <h1>{result.outcome ? `Outcome: ${result.outcome}` : 'Worked example done'}</h1>
       {result.errorType && <p>Mistake type: {ERROR_LABELS[result.errorType]}. {result.nextAction}</p>}
       {result.skillChange && (
-        <p>{techniqueLabelFor(result.skillChange.technique)} moved from level {result.skillChange.from} to {result.skillChange.to}.</p>
+        <p>{result.skillChange.label} moved from level {result.skillChange.from} to {result.skillChange.to}.</p>
       )}
       {result.calibration === 'overconfident' && <p className="note">You graded yourself higher than the result.</p>}
       {result.calibration === 'underconfident' && <p className="sub">You graded yourself lower than the result.</p>}

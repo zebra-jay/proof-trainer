@@ -1,5 +1,6 @@
 import { techniquesForSubject } from '../shared/subjects';
 import type { ProblemProfile } from '../shared/types';
+import type { Technique } from '../shared/techniques';
 
 export const MAX_PAGES_PER_IMPORT = 25;
 export const MAX_PROBLEMS_PER_IMPORT = 40;
@@ -48,8 +49,8 @@ For each exercise return:
 Respond with JSON only, no prose and no code fences, in exactly this shape:
 {"problems":[{"number":"1","statement":"...","techniques":["subgroup_test"],"difficulty":2,"has_figure":false,"solution":null}]}`;
 
-export function extractSystemForSubject(subjectId: string): string {
-  const ids = techniquesForSubject(subjectId).map((t) => t.id);
+export function extractSystemForSubject(subjectId: string, subjectTechniques?: Technique[]): string {
+  const ids = (subjectTechniques ?? techniquesForSubject(subjectId)).map((t) => t.id);
   if (ids.length === 0) throw new Error('Choose a supported subject before importing.');
   return EXTRACT_SYSTEM.replace(TECH_IDS.join(', '), ids.join(', '));
 }
@@ -107,11 +108,11 @@ export interface ParsedProblems {
   dropped: number;
 }
 
-export function parseProblems(text: string, subjectId = 'abstract_algebra'): Parsed<ParsedProblems> {
+export function parseProblems(text: string, subjectId = 'abstract_algebra', subjectTechniques?: Technique[]): Parsed<ParsedProblems> {
   const obj = parseObject(text);
   if (!obj.ok) return obj;
   if (!Array.isArray(obj.value?.problems)) return { ok: false, error: 'missing "problems" list' };
-  const validTechniqueIds = new Set(techniquesForSubject(subjectId).map((t) => t.id));
+  const validTechniqueIds = new Set((subjectTechniques ?? techniquesForSubject(subjectId)).map((t) => t.id));
   const seen = new Set<string>();
   const candidates: Candidate[] = [];
   let dropped = 0;

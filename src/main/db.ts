@@ -1,11 +1,14 @@
 import Database from 'better-sqlite3';
 import type { ChatMessage, ErrorType, HintLevel, ItemMode, Outcome, Phase, Problem, QueueItem, SkillState, Trust, Verdict } from '../shared/types';
 import type { ProblemState, StoredCard } from '../core/scheduler';
+import type { SubjectDefinition } from '../shared/subjects';
 
 export type DB = Database.Database;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS custom_subjects (id TEXT PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS custom_techniques (id TEXT PRIMARY KEY, subject_id TEXT NOT NULL REFERENCES custom_subjects(id) ON DELETE CASCADE, label TEXT NOT NULL, UNIQUE(subject_id, label));
 CREATE TABLE IF NOT EXISTS problems (
   id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
   solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL,
@@ -33,6 +36,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_attempt ON messages(attempt_id);
 export function openDb(path: string): DB {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
   // Additive migration: preserve every existing problem and all learner history.
   const columns = db.prepare('PRAGMA table_info(problems)').all() as Array<{ name: string }>;
@@ -78,6 +82,24 @@ export class Store {
   }
   setSetting(key: string, value: string): void {
     this.db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+
+  listCustomSubjects(): SubjectDefinition[] {
+    const subjects = this.db.prepare('SELECT id, label FROM custom_subjects ORDER BY label COLLATE NOCASE').all() as Array<{ id: string; label: string }>;
+    const techniques = this.db.prepare('SELECT id, label FROM custom_techniques WHERE subject_id = ? ORDER BY rowid');
+    return subjects.map((subject) => ({
+      id: subject.id,
+      label: subject.label,
+      techniques: techniques.all(subject.id) as Array<{ id: string; label: string }>,
+    }));
+  }
+  insertCustomSubject(subject: SubjectDefinition): void {
+    const insert = this.db.transaction((value: SubjectDefinition) => {
+      this.db.prepare('INSERT INTO custom_subjects(id, label) VALUES(?, ?)').run(value.id, value.label);
+      const addTechnique = this.db.prepare('INSERT INTO custom_techniques(id, subject_id, label) VALUES(?, ?, ?)');
+      for (const technique of value.techniques) addTechnique.run(technique.id, value.id, technique.label);
+    });
+    insert(subject);
   }
 
   private toProblem(r: any): Problem {

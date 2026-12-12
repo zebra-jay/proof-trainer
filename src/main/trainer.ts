@@ -3,7 +3,7 @@ import type {
   AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemSummary, Settings, SettingsPatch, TodayInfo, UpcomingItem,
 } from '../shared/api';
 import type { ErrorType, NewProblem, Outcome, Problem, QueueItem, Verdict } from '../shared/types';
-import { ALL_TECHNIQUES, subjectForTechnique, techniquesForSubject, techniqueLabelFor } from '../shared/subjects';
+import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
 import { applyOutcome, newSkill } from '../core/ladder';
 import { buildQueue, reviewCard, type ProblemState } from '../core/scheduler';
@@ -48,15 +48,43 @@ function seeded(seed: string): () => number {
 
 const itemKey = (i: { problemId: string; mode: string }): string => `${i.problemId}|${i.mode}`;
 
-function techniquesShareSubject(ids: string[]): boolean {
-  const subject = subjectForTechnique(ids[0] ?? '');
-  return !!subject && ids.every((id) => subject.techniques.some((t) => t.id === id));
-}
 
 export class Trainer {
   private store: Store;
   constructor(private deps: TrainerDeps) {
     this.store = deps.store;
+  }
+  private subjects(): SubjectDefinition[] {
+    return [...SUBJECT_PRESETS, ...this.store.listCustomSubjects()];
+  }
+  private subjectForTechnique(id: string): SubjectDefinition | undefined {
+    return this.subjects().find((subject) => subject.techniques.some((t) => t.id === id));
+  }
+  private techniquesForSubject(id: string) {
+    return this.subjects().find((subject) => subject.id === id)?.techniques ?? [];
+  }
+  private techniqueLabel(id: string): string {
+    return this.subjects().flatMap((subject) => subject.techniques).find((t) => t.id === id)?.label ?? id;
+  }
+  private techniquesShareSubject(ids: string[]): boolean {
+    const subject = this.subjectForTechnique(ids[0] ?? '');
+    return !!subject && ids.every((id) => subject.techniques.some((t) => t.id === id));
+  }
+  async listSubjects(): Promise<SubjectDefinition[]> {
+    return this.subjects();
+  }
+  async addSubject(name: string, techniqueLabels: string[]): Promise<SubjectDefinition> {
+    const label = name.trim();
+    const labels = techniqueLabels.map((value) => value.trim()).filter(Boolean);
+    if (!label) throw new Error('Enter a subject name.');
+    if (this.subjects().some((subject) => subject.label.toLowerCase() === label.toLowerCase())) throw new Error('A subject with that name already exists.');
+    if (labels.length < 1 || labels.length > 30) throw new Error('Add between 1 and 30 techniques.');
+    if (new Set(labels.map((value) => value.toLowerCase())).size !== labels.length) throw new Error('Technique names must be unique within a subject.');
+    const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'item';
+    const id = 'custom_' + slug(label) + '_' + randomUUID().slice(0, 8);
+    const subject: SubjectDefinition = { id, label, techniques: labels.map((techniqueLabel, index) => ({ id: id + '_' + slug(techniqueLabel) + '_' + (index + 1), label: techniqueLabel })) };
+    this.store.insertCustomSubject(subject);
+    return subject;
   }
   private now(): Date {
     return this.deps.now ? this.deps.now() : new Date();
@@ -94,7 +122,7 @@ export class Trainer {
     return {
       id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
       trust: p.trust, hasSolution: !!p.solution, attempts: st?.attempts ?? 0, lastOutcome: st?.lastOutcome ?? null, profile: p.profile ?? null,
-      subjectId: subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
+      subjectId: this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
     };
   }
   async listProblems(): Promise<ProblemSummary[]> {
@@ -105,8 +133,8 @@ export class Trainer {
     const number = np.number.trim();
     const statement = np.statement.trim();
     if (!book || !number || !statement) throw new Error('Book, number and statement are required.');
-    const known = new Set(ALL_TECHNIQUES.map((t) => t.id));
-    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t)) || !techniquesShareSubject(np.techniques)) throw new Error('Pick techniques from one subject only.');
+    const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
+    if (np.techniques.length === 0 || !np.techniques.every((t) => known.has(t)) || !this.techniquesShareSubject(np.techniques)) throw new Error('Pick techniques from one subject only.');
     const solution = np.solution && np.solution.trim() ? np.solution.trim() : null;
     const p: Problem = {
       id: randomUUID(), book, number, statement, solution, trust: solution ? 'book' : 'none', techniques: np.techniques,
@@ -136,7 +164,7 @@ export class Trainer {
     if (!b) throw new Error('Book name is required.');
     if (items.length === 0) throw new Error('Nothing selected to add.');
     if (items.length > MAX_PROBLEMS_PER_IMPORT) throw new Error(`At most ${MAX_PROBLEMS_PER_IMPORT} problems per import.`);
-    const known = new Set(ALL_TECHNIQUES.map((t) => t.id));
+    const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
     const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
     const toAdd: Problem[] = [];
     let skipped = 0;
@@ -144,7 +172,7 @@ export class Trainer {
       const number = it.number.trim();
       const statement = it.statement.trim();
       if (!number || !statement) throw new Error('Every problem needs a number and a statement.');
-      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t)) || !techniquesShareSubject(it.techniques)) throw new Error(`Problem ${number}: pick techniques from one subject.`);
+      if (it.techniques.length === 0 || !it.techniques.every((t) => known.has(t)) || !this.techniquesShareSubject(it.techniques)) throw new Error(`Problem ${number}: pick techniques from one subject.`);
       const key = normalizeNumber(number);
       if (have.has(key)) {
         skipped++;
@@ -239,7 +267,7 @@ export class Trainer {
       outcome: r.outcome as Outcome,
       errorType: r.errorType,
     }));
-    return learnerSummary([...this.store.allSkills().values()], recent.filter((r) => r.outcome));
+    return learnerSummary([...this.store.allSkills().values()], recent.filter((r) => r.outcome), (id) => this.techniqueLabel(id));
   }
 
   private async askTutor(a: AttemptRow, extraUser?: string): Promise<void> {
@@ -260,6 +288,8 @@ export class Trainer {
       problem, hintLevel: a.hintLevel, mode: a.mode,
       plan: a.planTechnique ? { technique: a.planTechnique, text: a.planText ?? '' } : null,
       learnerSummary: this.summary(),
+      subjectLabel: this.subjectForTechnique(problem.techniques[0] ?? '')?.label ?? 'mathematics',
+      techniqueLabel: (id) => this.techniqueLabel(id),
     });
     try {
       const reply = await this.deps.llm({ system, messages: msgs, maxTokens: 600 });
@@ -276,8 +306,8 @@ export class Trainer {
     return {
       id: a.id,
       problem: { id: p.id, book: p.book, number: p.number, statement: p.statement, techniques: p.techniques, difficulty: p.difficulty,
-        subjectId: subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
-        availableTechniques: techniquesForSubject(subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra').map((t) => t.id) },
+        subjectId: this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra',
+        availableTechniques: this.techniquesForSubject(this.subjectForTechnique(p.techniques[0] ?? '')?.id ?? 'abstract_algebra') },
       kind: a.kind, mode: a.mode, phase: a.phase, hintLevel: a.hintLevel, maxHintLevel: p.solution ? 4 : 3,
       plan: a.planTechnique ? { technique: a.planTechnique, text: a.planText ?? '' } : null,
       messages: this.store.messages(a.id), startedAt: a.startedAt, stuckCapMinutes: settings.stuckCapMinutes,
@@ -315,14 +345,14 @@ export class Trainer {
     const a = this.attempt(attemptId);
     if (a.phase !== 'plan') throw new Error('The plan was already submitted.');
     const problem = this.store.getProblem(a.problemId);
-    const subject = subjectForTechnique(problem?.techniques[0] ?? '');
+    const subject = this.subjectForTechnique(problem?.techniques[0] ?? '');
     if (!subject?.techniques.some((t) => t.id === technique)) throw new Error('Pick a technique from this problem’s subject.');
     if (!text.trim()) throw new Error('Write a one-line plan first.');
     this.touch(a, this.now());
     a.planTechnique = technique;
     a.planText = text.trim();
     a.phase = 'working';
-    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${techniqueLabelFor(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
+    this.store.addMessage(a.id, { role: 'user', content: `Technique: ${this.techniqueLabel(technique)}\nPlan: ${a.planText}`, ts: this.now().toISOString() });
     this.store.updateAttempt(a);
     await this.askTutor(a);
     return this.view(a);
@@ -468,7 +498,7 @@ export class Trainer {
       const before = this.store.allSkills().get(tech) ?? newSkill(tech);
       const after = applyOutcome(before, outcome);
       this.store.putSkill(after);
-      if (after.level !== before.level) skillChange = { technique: tech, from: before.level, to: after.level };
+      if (after.level !== before.level) skillChange = { technique: tech, label: this.techniqueLabel(tech), from: before.level, to: after.level };
     }
 
     // Two misses in a row with the same error type: stop grinding and switch the rest of today to worked examples.

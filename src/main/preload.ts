@@ -7,6 +7,8 @@ const METHODS: Array<keyof Api> = [
   'getSettings',
   'saveSettings',
   'listProblems',
+  'listSubjects',
+  'addSubject',
   'addProblem',
   'deleteProblem',
   'today',

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { ImportPreview, PickedPdf } from '../shared/api';
+import type { ImportPreview, PickedPdf, ProblemFilePreview } from '../shared/api';
 import type { ProblemProfile } from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { MathText } from './Math';
@@ -33,6 +33,9 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [done, setDone] = useState<string | null>(null);
+  const [jsonText, setJsonText] = useState<string | null>(null);
+  const [jsonName, setJsonName] = useState<string | null>(null);
+  const [jsonPreview, setJsonPreview] = useState<ProblemFilePreview | null>(null);
 
   useEffect(() => { window.api.listSubjects().then(setSubjects).catch((e) => setError(clean(e))); }, []);
 
@@ -114,7 +117,57 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
   return (
     <>
       <h1>Import</h1>
-      <p className="sub">One section at a time: at most 25 pages per import. Page numbers are the PDF viewer’s, not the printed ones. You review everything before it is added.</p>
+      <p className="sub">You can import a prepared JSON pack entirely offline, or extract from a PDF using the optional AI API.</p>
+
+      <div className="card">
+        <h2>Import problems from file (offline)</h2>
+        <p className="sub">Choose a Proof Trainer JSON pack generated from your book and solutions. No API key is needed.</p>
+        <input type="file" accept=".json,application/json" disabled={busy} onChange={async (event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          setBusy(true); setError(null); setDone(null); setJsonPreview(null);
+          try {
+            const raw = await file.text();
+            const preview = await window.api.previewProblemJson(raw);
+            setJsonText(raw); setJsonName(file.name); setJsonPreview(preview);
+          } catch (e) {
+            setJsonText(null); setJsonName(null); setError(clean(e));
+          }
+          setBusy(false);
+          event.target.value = '';
+        }} />
+        {jsonPreview && (
+          <>
+            <div className="note">{jsonName}: {jsonPreview.problems.length} problems · {jsonPreview.subjectLabel} · {jsonPreview.book} · {jsonPreview.section}</div>
+            <p className="sub">Review the extracted content and profiles before confirming. Difficulty is shown on the cross-book 0–100 scale.</p>
+            {jsonPreview.problems.map((problem) => (
+              <div className="card" key={problem.number}>
+                <div className="row">
+                  <strong>{problem.number}</strong>
+                  <span className="pill">difficulty {problem.profile?.difficulty}/100</span>
+                  <span className="pill">{problem.profile?.confidence} confidence</span>
+                </div>
+                <div className="statement"><MathText text={problem.statement} /></div>
+                {problem.solution && <details><summary>Reference solution</summary><MathText text={problem.solution} /></details>}
+                <p className="sub">Steps: {problem.profile?.solutionSteps ?? '—'} · Words: {problem.profile?.solutionWords ?? '—'} · Arguments: {problem.profile?.argumentTypes.join(', ') || '—'}</p>
+                <p className="sub">Theorems: {problem.profile?.theorems.join('; ') || '—'}</p>
+                <p className="sub">Skills: {problem.profile?.skills.join('; ') || '—'}</p>
+                <p className="sub">Prerequisites: {problem.profile?.prerequisites.join('; ') || '—'}</p>
+                <p className="sub">Technique IDs: {problem.techniques.join(', ')}</p>
+              </div>
+            ))}
+            <button className="btn" disabled={busy || !jsonText} onClick={async () => {
+              setBusy(true); setError(null);
+              try {
+                const result = await window.api.commitProblemJson(jsonText!);
+                setDone(`Imported ${result.added} problems; skipped ${result.skipped} duplicates. Slice: ${result.sliceStatus ?? 'not created'}.`);
+                setJsonPreview(null); setJsonText(null); setJsonName(null); onChange();
+              } catch (e) { setError(clean(e)); }
+              setBusy(false);
+            }}>{busy ? 'Importing…' : `Add all ${jsonPreview.problems.length} problems`}</button>
+          </>
+        )}
+      </div>
 
       <div className="card">
         <div className="row">

@@ -14,8 +14,7 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.json --noEmit",
-    "rebuild:native": "electron-builder install-app-deps",
-    "dist": "npm run build && npm run rebuild:native && electron-builder"
+    "dist": "npm run build && electron-builder"
   },
   "build": {
     "appId": "dev.zebrajay.prooftrainer",
@@ -28,14 +27,46 @@
       "output": "release"
     },
     "mac": {
-      "target": "dmg"
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education"
     },
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "linux": {
-      "target": "AppImage",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "category": "Education"
+    },
+    "npmRebuild": false,
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/prebuilds/**"
+    ],
+    "artifactName": "ProofTrainer-${version}-${os}-${arch}.${ext}",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
     }
   },
   "dependencies": {

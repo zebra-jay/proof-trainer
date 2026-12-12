@@ -8,7 +8,8 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS problems (
   id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
-  solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL
+  solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL,
+  profile_json TEXT
 );
 CREATE TABLE IF NOT EXISTS problem_state (
   problem_id TEXT PRIMARY KEY, card TEXT, mode TEXT NOT NULL, last_outcome TEXT, last_attempt_at TEXT, attempts INTEGER NOT NULL
@@ -33,6 +34,11 @@ export function openDb(path: string): DB {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.exec(SCHEMA);
+  // Additive migration: preserve every existing problem and all learner history.
+  const columns = db.prepare('PRAGMA table_info(problems)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'profile_json')) {
+    db.exec('ALTER TABLE problems ADD COLUMN profile_json TEXT');
+  }
   return db;
 }
 
@@ -66,7 +72,6 @@ const json = <T>(s: string | null): T | null => (s === null ? null : (JSON.parse
 export class Store {
   constructor(readonly db: DB) {}
 
-  // settings
   getSetting(key: string): string | null {
     const r = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
     return r?.value ?? null;
@@ -75,17 +80,17 @@ export class Store {
     this.db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
   }
 
-  // problems
   private toProblem(r: any): Problem {
     return {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
       trust: r.trust as Trust, techniques: JSON.parse(r.techniques), difficulty: r.difficulty, createdAt: r.created_at,
+      profile: json(r.profile_json),
     };
   }
   insertProblem(p: Problem): void {
     this.db
-      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt);
+      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt, p.profile ? JSON.stringify(p.profile) : null);
   }
   getProblem(id: string): Problem | null {
     const r = this.db.prepare('SELECT * FROM problems WHERE id = ?').get(id);
@@ -94,90 +99,65 @@ export class Store {
   allProblems(): Problem[] {
     return this.db.prepare('SELECT * FROM problems ORDER BY created_at, rowid').all().map((r) => this.toProblem(r));
   }
-  /**
-   * Remove a problem and all dependent local records atomically.
-   * Session queues are persisted snapshots, so they must be cleaned too.
-   */
   deleteProblem(id: string): void {
     const remove = this.db.transaction((problemId: string) => {
       this.db.prepare('DELETE FROM messages WHERE attempt_id IN (SELECT id FROM attempts WHERE problem_id = ?)').run(problemId);
       this.db.prepare('DELETE FROM attempts WHERE problem_id = ?').run(problemId);
       this.db.prepare('DELETE FROM problem_state WHERE problem_id = ?').run(problemId);
       this.db.prepare('DELETE FROM problems WHERE id = ?').run(problemId);
-
       const sessions = this.db.prepare('SELECT date, queue FROM sessions').all() as Array<{ date: string; queue: string }>;
       const update = this.db.prepare('UPDATE sessions SET queue = ? WHERE date = ?');
       for (const session of sessions) {
         const original = JSON.parse(session.queue) as QueueItem[];
-        const queue = original
-          .filter((item) => item.problemId !== problemId)
-          .map((item) => {
-            if (item.reviewOf !== problemId) return item;
-            const { reviewOf: _reviewOf, ...withoutReviewTarget } = item;
-            return withoutReviewTarget;
-          });
-        const changed =
-          queue.length !== original.length ||
-          queue.some((item, i) => {
-            const previous = original[i];
-            return 'reviewOf' in item
-              ? item.reviewOf !== previous?.reviewOf
-              : previous?.reviewOf !== undefined;
-          });
+        const queue = original.filter((item) => item.problemId !== problemId).map((item) => {
+          if (item.reviewOf !== problemId) return item;
+          const { reviewOf: _reviewOf, ...rest } = item;
+          return rest;
+        });
+        const changed = queue.length !== original.length || queue.some((item, i) => {
+          const previous = original[i];
+          return 'reviewOf' in item ? item.reviewOf !== previous?.reviewOf : previous?.reviewOf !== undefined;
+        });
         if (changed) update.run(JSON.stringify(queue), session.date);
       }
     });
     remove(id);
   }
 
-  // problem state
   getState(problemId: string): ProblemState | undefined {
     const r: any = this.db.prepare('SELECT * FROM problem_state WHERE problem_id = ?').get(problemId);
     return r ? this.toState(r) : undefined;
   }
   private toState(r: any): ProblemState {
-    return {
-      problemId: r.problem_id, card: json<StoredCard>(r.card), mode: r.mode as ItemMode,
-      lastOutcome: r.last_outcome as Outcome | null, lastAttemptAt: r.last_attempt_at, attempts: r.attempts,
-    };
+    return { problemId: r.problem_id, card: json<StoredCard>(r.card), mode: r.mode as ItemMode, lastOutcome: r.last_outcome as Outcome | null, lastAttemptAt: r.last_attempt_at, attempts: r.attempts };
   }
   allStates(): Map<string, ProblemState> {
     return new Map(this.db.prepare('SELECT * FROM problem_state').all().map((r: any) => [r.problem_id, this.toState(r)]));
   }
   putState(s: ProblemState): void {
-    this.db
-      .prepare(
-        `INSERT INTO problem_state(problem_id, card, mode, last_outcome, last_attempt_at, attempts) VALUES(?,?,?,?,?,?)
-         ON CONFLICT(problem_id) DO UPDATE SET card=excluded.card, mode=excluded.mode, last_outcome=excluded.last_outcome,
-         last_attempt_at=excluded.last_attempt_at, attempts=excluded.attempts`,
-      )
+    this.db.prepare(`INSERT INTO problem_state(problem_id, card, mode, last_outcome, last_attempt_at, attempts) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(problem_id) DO UPDATE SET card=excluded.card, mode=excluded.mode, last_outcome=excluded.last_outcome,
+      last_attempt_at=excluded.last_attempt_at, attempts=excluded.attempts`)
       .run(s.problemId, s.card ? JSON.stringify(s.card) : null, s.mode, s.lastOutcome, s.lastAttemptAt, s.attempts);
   }
 
-  // skills
   allSkills(): Map<string, SkillState> {
-    return new Map(
-      this.db.prepare('SELECT * FROM skill_state').all().map((r: any) => [r.technique, { technique: r.technique, level: r.level, recent: JSON.parse(r.recent) } as SkillState]),
-    );
+    return new Map(this.db.prepare('SELECT * FROM skill_state').all().map((r: any) => [r.technique, { technique: r.technique, level: r.level, recent: JSON.parse(r.recent) } as SkillState]));
   }
   putSkill(s: SkillState): void {
-    this.db
-      .prepare('INSERT INTO skill_state(technique, level, recent) VALUES(?,?,?) ON CONFLICT(technique) DO UPDATE SET level=excluded.level, recent=excluded.recent')
+    this.db.prepare('INSERT INTO skill_state(technique, level, recent) VALUES(?,?,?) ON CONFLICT(technique) DO UPDATE SET level=excluded.level, recent=excluded.recent')
       .run(s.technique, s.level, JSON.stringify(s.recent));
   }
 
-  // sessions
   getSession(date: string): { queue: QueueItem[]; switched: boolean } | null {
     const r: any = this.db.prepare('SELECT * FROM sessions WHERE date = ?').get(date);
     return r ? { queue: JSON.parse(r.queue), switched: !!r.switched } : null;
   }
   putSession(date: string, queue: QueueItem[], switched: boolean): void {
-    this.db
-      .prepare('INSERT INTO sessions(date, queue, switched) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET queue=excluded.queue, switched=excluded.switched')
+    this.db.prepare('INSERT INTO sessions(date, queue, switched) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET queue=excluded.queue, switched=excluded.switched')
       .run(date, JSON.stringify(queue), switched ? 1 : 0);
   }
 
-  // attempts
   private toAttempt(r: any): AttemptRow {
     return {
       id: r.id, problemId: r.problem_id, reviewOf: r.review_of, kind: r.kind, mode: r.mode, sessionDate: r.session_date,
@@ -188,28 +168,18 @@ export class Store {
     };
   }
   insertAttempt(a: AttemptRow): void {
-    this.db
-      .prepare(
-        `INSERT INTO attempts(id, problem_id, review_of, kind, mode, session_date, started_at, last_progress_at, ended_at, active_seconds,
-         hint_level, phase, plan_technique, plan_text, solution_text, self_grade, verdict, verdict_withheld, outcome, error_type, disputed, calibration)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(
-        a.id, a.problemId, a.reviewOf, a.kind, a.mode, a.sessionDate, a.startedAt, a.lastProgressAt, a.endedAt, a.activeSeconds,
+    this.db.prepare(`INSERT INTO attempts(id, problem_id, review_of, kind, mode, session_date, started_at, last_progress_at, ended_at, active_seconds,
+      hint_level, phase, plan_technique, plan_text, solution_text, self_grade, verdict, verdict_withheld, outcome, error_type, disputed, calibration)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(a.id, a.problemId, a.reviewOf, a.kind, a.mode, a.sessionDate, a.startedAt, a.lastProgressAt, a.endedAt, a.activeSeconds,
         a.hintLevel, a.phase, a.planTechnique, a.planText, a.solutionText, a.selfGrade, a.verdict ? JSON.stringify(a.verdict) : null,
-        a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration,
-      );
+        a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration);
   }
   updateAttempt(a: AttemptRow): void {
-    this.db
-      .prepare(
-        `UPDATE attempts SET last_progress_at=?, ended_at=?, active_seconds=?, hint_level=?, phase=?, plan_technique=?, plan_text=?,
-         solution_text=?, self_grade=?, verdict=?, verdict_withheld=?, outcome=?, error_type=?, disputed=?, calibration=? WHERE id=?`,
-      )
-      .run(
-        a.lastProgressAt, a.endedAt, a.activeSeconds, a.hintLevel, a.phase, a.planTechnique, a.planText, a.solutionText, a.selfGrade,
-        a.verdict ? JSON.stringify(a.verdict) : null, a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration, a.id,
-      );
+    this.db.prepare(`UPDATE attempts SET last_progress_at=?, ended_at=?, active_seconds=?, hint_level=?, phase=?, plan_technique=?, plan_text=?,
+      solution_text=?, self_grade=?, verdict=?, verdict_withheld=?, outcome=?, error_type=?, disputed=?, calibration=? WHERE id=?`)
+      .run(a.lastProgressAt, a.endedAt, a.activeSeconds, a.hintLevel, a.phase, a.planTechnique, a.planText, a.solutionText, a.selfGrade,
+        a.verdict ? JSON.stringify(a.verdict) : null, a.verdictWithheld, a.outcome, a.errorType, a.disputed ? 1 : 0, a.calibration, a.id);
   }
   getAttempt(id: string): AttemptRow | null {
     const r = this.db.prepare('SELECT * FROM attempts WHERE id = ?').get(id);
@@ -218,23 +188,15 @@ export class Store {
   attemptsOn(date: string): AttemptRow[] {
     return this.db.prepare('SELECT * FROM attempts WHERE session_date = ? ORDER BY started_at').all(date).map((r) => this.toAttempt(r));
   }
-  /** Finished attempts, newest last. */
   recentFinished(limit: number): AttemptRow[] {
-    return this.db
-      .prepare('SELECT * FROM attempts WHERE phase = ? ORDER BY ended_at DESC LIMIT ?')
-      .all('done', limit)
-      .map((r) => this.toAttempt(r))
-      .reverse();
+    return this.db.prepare('SELECT * FROM attempts WHERE phase = ? ORDER BY ended_at DESC LIMIT ?').all('done', limit).map((r) => this.toAttempt(r)).reverse();
   }
 
-  // messages
   addMessage(attemptId: string, m: ChatMessage): void {
     this.db.prepare('INSERT INTO messages(attempt_id, role, content, ts) VALUES(?,?,?,?)').run(attemptId, m.role, m.content, m.ts);
   }
   messages(attemptId: string): ChatMessage[] {
-    return this.db
-      .prepare('SELECT role, content, ts FROM messages WHERE attempt_id = ? ORDER BY id')
-      .all(attemptId)
+    return this.db.prepare('SELECT role, content, ts FROM messages WHERE attempt_id = ? ORDER BY id').all(attemptId)
       .map((r: any) => ({ role: r.role, content: r.content, ts: r.ts }));
   }
 }

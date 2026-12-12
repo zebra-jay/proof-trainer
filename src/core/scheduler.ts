@@ -94,6 +94,16 @@ export interface QueueInput {
 
 const primary = (p: Problem): string => p.techniques[0] ?? 'general';
 
+/** Shuffle without relying on Array.sort's inconsistent random comparator. */
+function shuffled<T>(items: T[], rng: () => number): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 /** Build today's queue: worked examples and due reviews first, then interleaved ladder-level problems, then one stretch. */
 export function buildQueue(input: QueueInput): QueueItem[] {
   const { problems, states, skills, now } = input;
@@ -173,7 +183,7 @@ export function buildQueue(input: QueueInput): QueueItem[] {
 
   // 3. Core: interleave techniques, each at its ladder level.
   const coreSlots = slots - queue.length - (stretch ? 1 : 0);
-  const techOrder = [...groups.keys()].sort(() => rng() - 0.5);
+  const techOrder = shuffled([...groups.keys()], rng);
   const pools = new Map(
     techOrder.map((t) => [
       t,

@@ -67,6 +67,21 @@ describe('library', () => {
     expect(h.store.getState(started.problem.id)).toBeUndefined();
     expect(h.store.getSession(sessionDate)!.queue.some((item) => item.problemId === started.problem.id)).toBe(false);
   });
+  it('clears review targets when the referenced problem is deleted', async () => {
+    const h = setup();
+    const target = await h.trainer.addProblem(np('1'));
+    const sibling = await h.trainer.addProblem(np('2'));
+    const sessionDate = '2026-12-12';
+    h.store.putSession(sessionDate, [
+      { problemId: sibling.id, reviewOf: target.id, kind: 'review', mode: 'cold' },
+    ], false);
+
+    await h.trainer.deleteProblem(target.id);
+
+    expect(h.store.getSession(sessionDate)!.queue).toEqual([
+      { problemId: sibling.id, kind: 'review', mode: 'cold' },
+    ]);
+  });
   it('rejects out-of-range settings', async () => {
     const { trainer } = setup();
     await expect(trainer.saveSettings({ budgetMinutes: 5 })).rejects.toThrow();

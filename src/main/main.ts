@@ -6,6 +6,7 @@ import { openDb, Store } from './db';
 import { claudeClient } from './llm';
 import { PdfImporter } from './pdfimport';
 import { DEFAULTS, Trainer } from './trainer';
+import { SUBJECT_PRESETS } from '../shared/subjects';
 
 const KEY_SETTING = 'apiKeyEnc';
 
@@ -64,6 +65,7 @@ app.whenReady().then(() => {
       return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
     },
     existingNumbers: (book) => store.allProblems().filter((p) => p.book.trim().toLowerCase() === book.trim().toLowerCase()).map((p) => p.number),
+    techniquesForSubject: (subjectId) => [...SUBJECT_PRESETS, ...store.listCustomSubjects()].find((subject) => subject.id === subjectId)?.techniques ?? [],
   });
   const trainer = new Trainer({ store, llm, hasApiKey, importer });
 

@@ -116,9 +116,15 @@ export class Store {
             const { reviewOf: _reviewOf, ...withoutReviewTarget } = item;
             return withoutReviewTarget;
           });
-        if (queue.length !== original.length || queue.some((item, i) => item.reviewOf !== original[i]?.reviewOf)) {
-          update.run(JSON.stringify(queue), session.date);
-        }
+        const changed =
+          queue.length !== original.length ||
+          queue.some((item, i) => {
+            const previous = original[i];
+            return 'reviewOf' in item
+              ? item.reviewOf !== previous?.reviewOf
+              : previous?.reviewOf !== undefined;
+          });
+        if (changed) update.run(JSON.stringify(queue), session.date);
       }
     });
     remove(id);

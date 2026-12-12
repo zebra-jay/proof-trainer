@@ -7,7 +7,8 @@ Status: usable core and PDF import, with structured exercise profiling and five 
 ## What works now
 
 - Add problems by hand (statement, optional book solution, techniques, difficulty). LaTeX in `$...$`.
-- Import from a textbook PDF: pick a subject, file, page range (at most 25 pages) and optionally the answers pages; review extracted problems and their profiles before adding them. Solutions are matched by exercise number. Needs the API key.
+- Offline JSON import: generate a problem pack in any chat, choose it in Import, review every statement, solution and profile, then add it. No API key is needed. See [the JSON format and example](docs/offline-import.md).
+- Optional PDF extraction: pick a subject, file and page range (at most 25 pages), then let the Anthropic API extract and profile it. Requires an API key.
 - Five subject curricula: abstract algebra, linear algebra, real analysis, game theory and discrete mathematics. Each problem's subject is determined by its primary technique; the session offers techniques from that subject only.
 - Structured exercise profiles (during import): cross-book difficulty (0–100), solution step/word counts, argument types, theorems, skills, prerequisites and confidence. These are estimates, not yet calibrated against your performance.
 - Daily queue within a time budget: due reviews first (a sibling problem of the same technique, not the same proof), then interleaved problems at your level, then at most one stretch. A hard stop when the budget is used.

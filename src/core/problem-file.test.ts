@@ -45,6 +45,14 @@ describe('offline problem file', () => {
     expect(() => parseProblemFile(JSON.stringify(duplicate), SUBJECT_PRESETS)).toThrow(/duplicated/);
   });
 
+  it('rejects unknown argument types and non-string theorem names', () => {
+    const unknownArgument = JSON.parse(pack());
+    unknownArgument.problems[0].profile.argumentTypes = ['made_up_argument'];
+    expect(() => parseProblemFile(JSON.stringify(unknownArgument), SUBJECT_PRESETS)).toThrow(/profile is missing or invalid/);
+    const invalidTheorem = JSON.parse(pack());
+    invalidTheorem.problems[0].profile.theorems = [42];
+    expect(() => parseProblemFile(JSON.stringify(invalidTheorem), SUBJECT_PRESETS)).toThrow(/profile is missing or invalid/);
+  });
   it('rejects profiles that omit confidence and solutions that omit the explicit null marker', () => {
     const missingConfidence = JSON.parse(pack());
     delete missingConfidence.problems[0].profile.confidence;

@@ -99,6 +99,7 @@ function TaxonomyExplorer({ coverage, problems, today, preferences, onPrioritize
   problems: ProblemSummary[];
   today: TodayInfo | null;
   preferences: LearnerPreferences;
+  saving: boolean;
   onPrioritize: (tags: string[]) => Promise<void>;
   onNavigate: (tab: 'today' | 'library') => void;
 }) {
@@ -110,6 +111,7 @@ function TaxonomyExplorer({ coverage, problems, today, preferences, onPrioritize
   const q = query.trim().toLowerCase();
   const categories = coverage.taxonomy.categories.map((category) => ({
     ...category,
+    totalSubtopicCount: category.subtopics.length,
     subtopics: category.subtopics.filter((label) =>
       !q || category.name.toLowerCase().includes(q) || label.toLowerCase().includes(q),
     ),
@@ -140,14 +142,14 @@ function TaxonomyExplorer({ coverage, problems, today, preferences, onPrioritize
     <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
       <section className="card" style={{ width: 340, maxWidth: '100%', flex: '0 0 340px' }}>
         <h2>Library taxonomy</h2>
-        <p className="sub">12 categories · 162 subtopics. This is a discovery and coverage map, not a curriculum order or mastery scale.</p>
+        <p className="sub">{coverage.taxonomy.categories.length} categories · {coverage.report.totalSubtopicCount} subtopics. This is a discovery and coverage map, not a curriculum order or mastery scale.</p>
         <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search categories and subtopics…" />
         <div style={{ marginTop: 10, maxHeight: '65vh', overflowY: 'auto' }}>
           {categories.map((item) => (
             <details key={item.id} open={!!q || item.id === selected?.categoryId} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
               <summary style={{ cursor: 'pointer' }}>
                 <strong>{item.name}</strong>
-                <span className="sub"> · {item.report?.coveredSubtopicCount ?? 0}/{item.subtopics.length} shown-covered · {item.report?.problemCount ?? 0} problems</span>
+                <span className="sub"> · {item.report?.coveredSubtopicCount ?? 0}/{item.totalSubtopicCount} covered · {item.report?.problemCount ?? 0} problems</span>
               </summary>
               <div style={{ padding: '8px 0 0 10px' }}>
                 {item.subtopics.map((label) => {
@@ -203,7 +205,7 @@ function TaxonomyExplorer({ coverage, problems, today, preferences, onPrioritize
             {matchingTags.length > 0 && (
               <div style={{ marginTop: 14 }}>
                 <div className="sub">Exact topic tags: {matchingTags.join(', ')}</div>
-                <button className="btn" style={{ marginTop: 8 }} disabled={!newTags.length} onClick={() => void onPrioritize(newTags)}>
+                <button className="btn" style={{ marginTop: 8 }} disabled={!newTags.length || saving} onClick={() => void onPrioritize(newTags)}>
                   Prioritize this subtopic in future practice
                 </button>
               </div>
@@ -328,14 +330,14 @@ export function Topics({ today, onNavigate, onRefresh }: {
         <button className={mode === 'concepts' ? 'btn small' : 'btn ghost small'} onClick={() => setMode('concepts')}>Concept graph</button>
         <button className={mode === 'taxonomy' ? 'btn small' : 'btn ghost small'} onClick={() => setMode('taxonomy')}>Library taxonomy</button>
         <span className="sub" style={{ marginLeft: 'auto' }}>
-          {coverage ? `${coverage.report.coveredSubtopicCount}/${coverage.report.totalSubtopicCount} subtopics covered · ${coverage.report.problemCount} problems` : 'Taxonomy coverage unavailable'}
+          {coverage ? `${coverage.report.coveredSubtopicCount}/${coverage.report.totalSubtopicCount} subtopics covered · ${coverage.report.problemCount} problems · ${coverage.report.unclassifiedProblemIds.length} unclassified · ${coverage.report.unmappedLabels.length} unmapped labels` : 'Taxonomy coverage unavailable'}
         </span>
       </div>
 
-      {mode === 'taxonomy' && coverage ? (
-        <TaxonomyExplorer coverage={coverage} problems={problems} today={today} preferences={preferences}
+      {mode === 'taxonomy' ? (coverage ? (
+        <TaxonomyExplorer coverage={coverage} problems={problems} today={today} preferences={preferences} saving={saving}
           onPrioritize={prioritizeTags} onNavigate={onNavigate} />
-      ) : (
+      ) : <div className="card empty">Taxonomy coverage is unavailable. Open Library to inspect the coverage report.</div>) : (
         <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
           <section className="card" style={{ width: 320, maxWidth: '100%', flex: '0 0 320px' }}>
             <h2>Concept map</h2>

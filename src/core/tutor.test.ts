@@ -64,6 +64,17 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('Do not treat watching the proof as mastery');
   });
 
+  it('reviews blank-page reconstruction as retrieval practice, not independent mastery evidence', () => {
+    const prompt = buildTutorSystem({
+      problem: problem(), hintLevel: 4, mode: 'worked_example', plan: null, learnerSummary: '',
+    });
+    expect(prompt).toContain('compare it against the source proof\'s load-bearing dependencies');
+    expect(prompt).toContain('single most consequential repair question first');
+    expect(prompt).toContain('not a cold independent attempt');
+    expect(prompt).toContain('must not be converted into independent learner evidence');
+    expect(prompt).toContain('Do not simply replace the learner\'s reconstruction');
+  });
+
   it('handles problems without profiles without fabricating theorem or method metadata', () => {
     const prompt = buildTutorSystem({
       problem: problem({ profile: null, techniques: [] }),

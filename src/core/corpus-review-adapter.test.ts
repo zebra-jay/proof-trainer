@@ -53,6 +53,28 @@ function document(): CorpusReviewDocument {
       statementLocator: 'PDF p. 42, Chapter 2 Exercises, E3',
       solution: 'Apply the subgroup criterion to the intersection.',
       solutionLocator: 'PDF p. 42, author solution',
+      solutionSource: {
+        sourceType: 'author_published',
+        author: 'Michael Artin',
+        workTitle: 'Algebra',
+        editionOrVersion: '2nd edition',
+        exerciseNumber: 'E3',
+        page: '42',
+        section: 'Chapter 2 exercises',
+        sourceLocation: 'PDF p. 42',
+        permissionStatus: 'user_owned',
+        licenseName: null,
+        permissionReference: null,
+      },
+      independentVerification: {
+        status: 'not_reviewed',
+        verifierKind: 'none',
+        verifier: null,
+        verifiedAt: null,
+        method: 'none',
+        evidenceRefs: [],
+        note: 'No independent check has been recorded.',
+      },
       extractionNotes: ['Statement transcribed from the page image and text layer checked.'],
       profile: {
         format: estimate<ExerciseFormat>('full_proof'),
@@ -142,15 +164,62 @@ describe('corpus-review adapter', () => {
     expect(projection.profileVector.reasoningDepth.value).toBeNull();
   });
 
-  it('never converts a model or human appears-valid review into independent verification', () => {
+  it('keeps a model appears-valid assessment separate from explicit independent verification', () => {
     const [projection] = projectCorpusReviewDocument(document());
     expect(projection.solutionAssessment.status).toBe('appears_valid');
+    expect(projection.solutionProvenance?.sourceType).toBe('author_published');
+    expect(projection.independentVerification).toMatchObject({
+      status: 'not_reviewed', verifierKind: 'none', method: 'none',
+    });
     expect(projection.admission.status).toBe('candidate');
-    expect(projection.admission.reasons).toContain(
-      'The intake schema does not separately identify the solution source, so author-solution provenance cannot be asserted.',
-    );
-    expect(projection.admission.reasons).toContain('A corpus-review solution assessment is not independent verification.');
-    expect('independentVerification' in projection).toBe(false);
+    expect(projection.admission.reasons).toContain('The solution has not been independently verified.');
+  });
+
+  it('qualifies only an author-published solution with supported rights and explicit human verification', () => {
+    const input = document();
+    input.problems[0].independentVerification = {
+      status: 'verified',
+      verifierKind: 'human',
+      verifier: 'Independent Reviewer',
+      verifiedAt: '2026-12-13T13:00:00Z',
+      method: 'independent_redo',
+      evidenceRefs: ['independent rederivation record 1'],
+      note: 'Re-derived the argument independently.',
+    };
+    const [projection] = projectCorpusReviewDocument(input);
+    expect(projection.admission.status).toBe('qualified');
+    expect(projection.solutionProvenance).toMatchObject({
+      sourceType: 'author_published', author: 'Michael Artin', exerciseNumber: 'E3',
+      permissionStatus: 'user_owned', sourceLocation: 'PDF p. 42',
+    });
+    expect(projection.independentVerification).toMatchObject({
+      status: 'verified', verifier: 'Independent Reviewer', method: 'independent_redo',
+      evidenceRefs: ['independent rederivation record 1'],
+    });
+  });
+
+  it('keeps instructor-provided or user-supplied solutions candidate-only', () => {
+    const instructor = document();
+    instructor.problems[0].solutionSource!.sourceType = 'instructor_provided';
+    instructor.problems[0].independentVerification = {
+      status: 'verified', verifierKind: 'human', verifier: 'Reviewer',
+      verifiedAt: '2026-12-13T13:00:00Z', method: 'independent_redo',
+      evidenceRefs: ['review record'], note: 'Checked independently.',
+    };
+    expect(projectCorpusReviewDocument(instructor)[0].admission.status).toBe('candidate');
+  });
+
+  it('requires source identity when a solution is supplied and human evidence when verified', () => {
+    const missingSource = document();
+    missingSource.problems[0].solutionSource = null;
+    expect(() => projectCorpusReviewDocument(missingSource)).toThrow(/solutionSource must identify/);
+
+    const modelVerifier = document();
+    modelVerifier.problems[0].independentVerification = {
+      status: 'verified', verifierKind: 'none', verifier: null, verifiedAt: null,
+      method: 'none', evidenceRefs: [], note: 'Model says valid.',
+    };
+    expect(() => projectCorpusReviewDocument(modelVerifier)).toThrow(/named human verifier/);
   });
 
   it('blocks restricted sources but keeps unknown rights as candidate-only', () => {

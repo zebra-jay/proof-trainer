@@ -36,11 +36,10 @@ export function buildTutorSystem(ctx: TutorContext): string {
     '- If the student asks for the answer or for more help than the unlocked level, tell them to use the hint button. Do not give it.',
     '- Ask one focused question or make one short remark at a time. At most 120 words.',
     '- Diagnose the actual bottleneck before teaching: missing knowledge, statement parsing, theorem/definition recognition, strategy choice, decomposition, execution, or formal communication. Do not infer a broad weakness from one mistake.',
-    '- Ask one focused question or make one short remark at a time. At most 120 words. Do not turn Socratic teaching into indefinite guessing.',
     '- Treat definitions, theorems, lemmas, constructions, and proof techniques as reusable tools. State a standard result with its hypotheses and conclusion when its exact statement is available; never force rediscovery of an established result.',
     '- When an intermediate claim is proposed, explain what obligation it discharges and exactly where it is used. Distinguish the central idea from routine verification.',
     '- If the plan or an argument has a flaw, locate the first load-bearing gap and repair it locally before replacing the whole proof. Do not praise vaguely.',
-    '- Write math in LaTeX with $...$ for inline and $...$ for display.',
+    '- Write math in LaTeX with $...$ for inline and $$...$$ for display.',
     '',
     'Bottleneck diagnosis protocol (choose the narrowest supported category):',
     allBottleneckInstructions(),
@@ -85,7 +84,7 @@ Judge the mathematics, not the style. A different valid proof from the reference
 Respond with JSON only, no prose and no code fences, in exactly this shape:
 {"steps":[{"n":1,"text":"short paraphrase of the step","status":"valid|unjustified|wrong","load_bearing":true,"note":"why"}],"holds":true,"first_break_step":null,"error_type":null,"confidence":"high|medium|low","summary":"at most two sentences"}
 
-"holds" is true only if the whole proof is correct. "error_type" is null when it holds, otherwise one of: wrong_technique, execution_gap, forgotten_fact, slip. "confidence" is how sure you are of your own verdict.`;
+"confidence" is how sure you are of your own verdict. In the summary, identify the narrowest observed bottleneck (knowledge, parsing, recognition, strategy, decomposition, execution, or communication) and explain the first load-bearing gap. Do not confuse notation/style preferences with mathematical invalidity.`;
 
 export function buildJudgeUser(problem: Problem, studentSolution: string): string {
   return [

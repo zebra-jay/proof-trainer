@@ -7,8 +7,8 @@ import type {
   ProblemProfileVector,
   LegacyProfileProjection,
   ProfileValidationIssue,
+  ConceptRequirement,
 } from '../shared/types';
-import type { ConceptRequirement } from '../shared/types';
 
 export type {
   ProfileEvidenceSource,

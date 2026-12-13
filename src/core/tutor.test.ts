@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import type { Problem } from '../shared/types';
+import { buildTutorSystem, JUDGE_SYSTEM } from './tutor';
+
+function problem(overrides: Partial<Problem> = {}): Problem {
+  return {
+    id: 'p1',
+    book: 'Algebra',
+    number: '1.1',
+    statement: 'Let G be a group. Prove that the identity element is unique.',
+    solution: 'Suppose e and e\' are identities. Then e = ee\' = e\'.',
+    trust: 'book',
+    techniques: ['direct'],
+    difficulty: 20,
+    createdAt: '2026-12-13T10:00:00Z',
+    profile: {
+      difficulty: 20,
+      solutionSteps: 3,
+      solutionWords: 20,
+      argumentTypes: ['direct'],
+      theorems: ['Uniqueness of identity'],
+      skills: ['definition_use'],
+      prerequisites: ['group axioms'],
+      confidence: 'medium',
+      rationale: 'Test profile',
+    },
+    ...overrides,
+  };
+}
+
+describe('proof-architecture tutoring integration', () => {
+  it('injects a private architecture scaffold and narrow bottleneck diagnosis protocol', () => {
+    const prompt = buildTutorSystem({
+      problem: problem(), hintLevel: 0, mode: 'cold', plan: null, learnerSummary: '',
+    });
+    expect(prompt).toContain('Proof architecture scaffold');
+    expect(prompt).toContain('load-bearing implication');
+    expect(prompt).toContain('Bottleneck diagnosis protocol');
+    expect(prompt).toContain('recognition');
+    expect(prompt).toContain('Do not infer a broad weakness from one mistake');
+    expect(prompt).toContain('CONFIDENTIAL');
+  });
+
+  it('does not reveal the theorem or proof route at hint level zero', () => {
+    const prompt = buildTutorSystem({
+      problem: problem(), hintLevel: 0, mode: 'cold', plan: null, learnerSummary: '',
+    });
+    expect(prompt).toContain('Do not name the technique or any theorem');
+    expect(prompt).toContain('Never reveal the solution');
+  });
+
+  it('makes worked examples explain why subclaims matter and require reconstruction', () => {
+    const prompt = buildTutorSystem({
+      problem: problem(), hintLevel: 4, mode: 'worked_example', plan: null, learnerSummary: '',
+    });
+    expect(prompt).toContain('why the next step needs it');
+    expect(prompt).toContain('reconstruction from a blank page');
+    expect(prompt).toContain('distinct transfer problem');
+    expect(prompt).toContain('do not treat watching the proof as mastery');
+  });
+
+  it('handles problems without profiles without fabricating theorem or method metadata', () => {
+    const prompt = buildTutorSystem({
+      problem: problem({ profile: null, techniques: [] }),
+      hintLevel: 1, mode: 'cold', plan: null, learnerSummary: '',
+    });
+    expect(prompt).toContain('No theorem/prerequisite metadata supplied');
+    expect(prompt).toContain('No argument-type estimate supplied');
+    expect(prompt).not.toContain('Theorem/result label:');
+  });
+
+  it('asks the judge to report the narrowest reasoning bottleneck, not style preferences', () => {
+    expect(JUDGE_SYSTEM).toContain('first load-bearing gap');
+    expect(JUDGE_SYSTEM).toContain('Do not confuse notation/style preferences');
+  });
+});

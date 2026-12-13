@@ -8,219 +8,106 @@
 
 ## 1. Purpose and governing principle
 
-Proof Trainer should take a learner from little or no assumed mathematical background to the ability to understand, construct, inspect, and communicate proofs independently.
+Proof Trainer is an **adaptive, problem-centred mathematical apprenticeship** for a learner with an uneven prior background. It is not a zero-to-hero course and does not assume that the learner is either a beginner everywhere or advanced everywhere.
+
+The system's job is to help the learner become more mathematically mature: to read mathematical statements precisely, understand and use definitions, recognize useful results, construct and inspect arguments, choose tools, decompose unfamiliar problems, and transfer ideas across contexts.
+
+The learner may already know substantial mathematics from school, university courses, programming, or independent study while having important gaps in other areas. The system must discover the actual starting point from evidence rather than impose a global level or restart every topic from the beginning.
 
 The governing principle is:
 
-> **The problems are the curriculum. Theory is introduced just in time, in the smallest useful amount, and immediately put back to work in a problem.**
+> **Carefully selected problems drive the curriculum. The tutor diagnoses the obstacle, supplies the smallest useful mathematical tool, explains the architecture of the reasoning, and then asks the learner to use that tool independently in a different setting.**
 
-This does not mean withholding all explanation. It means explanations serve a concrete learning need rather than dictating a fixed lecture sequence. The system should not require a learner to read a chapter before discovering what they do and do not understand.
+Theory is not forbidden and rediscovery is not an end in itself. A definition, theorem, lemma, construction, or standard technique is a reusable tool. Introduce it when it helps the learner make progress, explain its hypotheses and purpose, and put it to work. Do not force the learner to rediscover established mathematics atom by atom when learning and applying the result is the better mathematical move.
 
-The target is not merely the ability to reproduce familiar proofs. It is the ability to:
-- parse mathematical language precisely;
-- understand and use definitions;
-- recognize what a statement claims and what would establish it;
-- construct examples, non-examples, and counterexamples;
-- choose useful definitions, theorems, and proof strategies;
-- execute a logically valid argument;
-- detect gaps and repair invalid reasoning;
-- transfer ideas to unfamiliar settings;
-- retain and use knowledge after delays; and
-- work on unfamiliar problems without depending on hints.
+### 1.1 What mathematical maturity means here
 
-### 1.1 What this is not
+The target is the ability to:
+- parse mathematical language, quantifiers, and formal statements;
+- work fluently with definitions and understand what they permit one to conclude;
+- generate examples, non-examples, and counterexamples;
+- recognize which theorem, lemma, construction, or technique may apply;
+- check hypotheses rather than invoke results by name;
+- choose and justify a proof strategy;
+- decompose a problem into useful subgoals;
+- introduce intermediate claims and explain why they help;
+- combine subarguments into a valid conclusion;
+- detect gaps, hidden assumptions, and invalid inferences;
+- communicate a complete argument; and
+- transfer a known idea to a changed representation, object, or mathematical area.
+
+A proof explanation must teach the *architecture* of the argument, not merely display a sequence of statements. The tutor should explain what the idea is, how the goal is decomposed, why each intermediate claim is useful, which implication carries the argument, and how the pieces combine.
+
+### 1.2 What this is not
 
 The product must not become:
+- a global beginner-to-advanced ladder;
 - a linear textbook or chapter-completion tracker;
+- a rigid problem sheet that gives every learner the same progression;
+- random LeetCode-style problem assignment;
+- blind repetition of near-identical exercises;
 - a lecture or notes generator with occasional quizzes;
 - a chatbot that gives away solutions;
-- a flashcard app that equates recall with proof competence;
-- a drill engine that repeats one template until a counter increments; or
+- an Olympiad-training product by default;
+- an engineering-mathematics drill engine; or
 - a single-score ranking of the learner.
 
-A textbook's order is useful provenance, not a learning path. A problem may contribute to several topics and skills. A learner may be advanced in one area and a beginner in another.
+A textbook's order is useful provenance, not the curriculum. A topic map is useful for discovery and coverage, not a mandatory sequence. The learner may move between areas when there is a pedagogical reason to do so.
 
-### 1.2 Source-of-truth hierarchy
+### 1.3 Source-of-truth hierarchy
 
-This document specifies pedagogical intent. The product issue #10 defines the broader product direction; the current implementation spec and code describe existing behavior. If an older implementation rule (for example, a fixed technique ladder or a fixed daily session shape) conflicts with adaptive, evidence-based pedagogy here, treat the older rule as a legacy implementation choice to revisit—not as a pedagogical invariant. Preserve existing behavior until a deliberate implementation change is designed and tested.
-
----
-
-## 2. The learner's journey: zero to mathematical independence
-
-The following stages describe a broad progression, not a mandatory course, grade, or global level. They are not mutually exclusive. The learner model should track progress independently across knowledge nodes and capabilities; the scheduler should choose a reachable frontier from that evidence.
-
-### Stage 0 — Mathematical literacy and orientation
-
-**Goal:** Make mathematical statements readable and manipulable.
-
-Potential capabilities:
-- recognize numbers, variables, expressions, equations, sets, and basic notation;
-- distinguish an object from a property or a statement about that object;
-- read equality, membership, subset, function, relation, and quantifier notation;
-- understand examples of definitions and the role of a definition;
-- distinguish a statement, an example, evidence, and a proof;
-- parse "for all", "there exists", "if", "only if", "if and only if", and negation;
-- translate short statements between ordinary language and symbolic form.
-
-Possible exercise forms:
-- match notation to meaning;
-- identify the objects being quantified over;
-- translate a sentence into symbols and back;
-- decide whether an expression is a statement and whether it can be true or false;
-- identify the scope of a quantifier;
-- negate a simple statement;
-- find a value that satisfies or fails a condition.
-
-**Exit evidence:** The learner can reliably parse the notation and logical structure used by the next problems, not merely recognize symbols in isolation.
-
-### Stage 1 — Examples, patterns, and elementary reasoning
-
-**Goal:** Learn to investigate a claim before trying to prove it.
-
-Capabilities:
-- test a statement on examples;
-- distinguish evidence for a conjecture from proof of a universal claim;
-- construct non-examples and counterexamples;
-- notice hidden assumptions and boundary cases;
-- identify what a claim would require one to show;
-- distinguish "seems true" from "follows logically".
-
-Possible exercise forms:
-- generate examples satisfying a definition;
-- generate a non-example and explain which condition fails;
-- disprove a universal statement with one counterexample;
-- find the smallest counterexample to a false claim;
-- compare two claims that differ by one quantifier or hypothesis;
-- inspect a finite case and state what it does and does not establish.
-
-**Exit evidence:** The learner knows when examples are useful, when they are insufficient, and how a counterexample refutes a universal statement.
-
-### Stage 2 — Definitions and proof foundations
-
-**Goal:** Treat definitions as tools and learn the basic architecture of proof.
-
-Capabilities:
-- unpack a definition into conditions;
-- use a definition in both directions;
-- distinguish assumptions from the desired conclusion;
-- prove simple implications directly;
-- prove a statement by contrapositive or contradiction when appropriate;
-- understand existence and uniqueness claims;
-- use elementary induction when the domain and induction structure are clear;
-- write a sequence of justified steps.
-
-Possible exercise forms:
-- expand a definition into explicit conditions;
-- identify the exact goal in a proof;
-- fill in a missing justification;
-- choose between direct proof, contrapositive, and contradiction;
-- construct an object satisfying a property;
-- prove that an object is unique;
-- identify the base case and induction hypothesis;
-- repair a proof that assumes its conclusion.
-
-**Exit evidence:** The learner can build short, complete proofs from definitions and explain why each step follows.
-
-### Stage 3 — Proof fluency and strategic choice
-
-**Goal:** Move from following a proof method to selecting and executing one.
-
-Capabilities:
-- identify the useful definition or theorem from a problem statement;
-- choose a proof strategy and explain why it fits;
-- introduce and use intermediate claims or lemmas;
-- manage nested quantifiers and multiple conditions;
-- recognize when a proof needs a construction, a bound, a contradiction, or a case split;
-- diagnose unjustified implications, circular reasoning, and hidden assumptions;
-- present a proof with a coherent logical structure.
-
-Possible exercise forms:
-- method-selection questions with plausible distractors;
-- compare two proof plans and identify the stronger one;
-- arrange proof steps into a valid order;
-- diagnose a flawed proof and locate its first invalid inference;
-- complete a proof fragment;
-- prove a statement using a specified definition but without a prescribed technique;
-- find a useful lemma for a multi-step problem.
-
-**Exit evidence:** The learner can independently select and carry through familiar proof strategies across varied problem forms.
-
-### Stage 4 — Abstract mathematical structures
-
-**Goal:** Learn to reason about abstract objects and relationships, rather than only concrete calculations.
-
-Possible domains include sets, relations, functions, equivalence relations, orders, algebraic structures, vector spaces, metric/topological structures, and other subjects represented by the corpus.
-
-Capabilities:
-- move between examples and abstract definitions;
-- understand structures through their axioms and consequences;
-- construct and analyze homomorphisms, maps, relations, and quotient objects where relevant;
-- reason from hypotheses without relying on a familiar numerical example;
-- identify which properties are preserved by a construction;
-- connect concepts across topics;
-- distinguish a property of a representation from a property of the underlying object.
-
-Possible exercise forms:
-- classify examples against an abstract definition;
-- construct a structure with specified properties;
-- produce counterexamples to tempting false generalizations;
-- test whether a map preserves a structure;
-- derive consequences from axioms;
-- translate a concrete problem into an abstract one and back;
-- solve problems whose prerequisites cross topic boundaries.
-
-**Exit evidence:** The learner can reason from definitions in unfamiliar examples and transfer proof patterns across related structures.
-
-### Stage 5 — Multi-idea and advanced proof construction
-
-**Goal:** Coordinate several definitions, theorems, and techniques in a sustained argument.
-
-Capabilities:
-- decompose a difficult statement into subgoals;
-- decide which results are relevant and verify their hypotheses;
-- construct intermediate lemmas;
-- combine arguments from different areas;
-- manage abstraction and technical detail simultaneously;
-- choose an efficient proof without being told the technique;
-- identify when a claim is false and revise the target or assumptions.
-
-Possible exercise forms:
-- multi-part problems with dependent subgoals;
-- synthesis problems requiring multiple concepts;
-- proof comparison and optimization;
-- theorem applicability checks;
-- proof repair where several errors interact;
-- problems with more than one valid approach;
-- unfamiliar problems with a small number of strategic hints available.
-
-**Exit evidence:** The learner can organize and complete longer arguments, justify theorem use, and adapt known methods to non-routine combinations.
-
-### Stage 6 — Mathematical independence and transfer
-
-**Goal:** Work productively on unfamiliar mathematical problems with minimal scaffolding.
-
-Capabilities:
-- interpret a new problem and identify what is being asked;
-- explore examples and formulate useful conjectures;
-- find or construct lemmas;
-- select and revise approaches;
-- distinguish a dead end from a productive partial result;
-- communicate a rigorous argument;
-- assess uncertainty and recognize when more information is needed;
-- transfer methods to new topics, representations, and contexts.
-
-Possible exercise forms:
-- far-transfer problems;
-- open-ended construction or classification tasks;
-- problems with unfamiliar notation that can be decoded from supplied definitions;
-- tasks requiring the learner to formulate a conjecture and prove or refute it;
-- proof critique and alternative-proof tasks;
-- cumulative assessments with no hints and no topic labels.
-
-**Exit evidence:** Repeated independent performance on distinct, unfamiliar problems over time—not a single successful solution.
+This document specifies pedagogical intent. Product issue #10 defines the broader product direction; the current implementation spec and code describe existing behavior. If an older implementation rule (for example, a fixed technique ladder or a fixed daily session shape) conflicts with adaptive, evidence-based apprenticeship here, treat the older rule as a legacy implementation choice to revisit—not as a pedagogical invariant. Preserve existing behavior until a deliberate implementation change is designed and tested.
 
 ---
+
+## 2. The learner's starting point: uneven, evidence-based, and provisional
+
+There is no universal starting stage and no global learner level. A learner may be comfortable with algebraic manipulation and elementary logic, have seen automata theory, and still struggle to construct a proof from definitions. Another learner may have strong proof technique but limited familiarity with a particular subject's vocabulary.
+
+The tutor should diagnose only what matters for the next useful problem. It should not administer an exhaustive placement exam or make the learner repeat familiar foundations simply because a course usually begins there.
+
+### 2.1 Independent dimensions of learner capability
+
+Maintain separate, revisable evidence for dimensions such as:
+
+- **Computational fluency:** manipulation, calculation, symbolic execution, and routine transformations.
+- **Mathematical familiarity:** exposure to relevant objects, notation, definitions, and standard results.
+- **Statement parsing:** understanding domains, quantifiers, implication, equivalence, and logical scope.
+- **Definition use:** unpacking definitions, applying them in both directions, and constructing witnesses.
+- **Theorem recognition:** noticing which known result might be useful and checking its hypotheses.
+- **Strategic selection:** choosing among plausible tools, proof methods, or representations.
+- **Problem decomposition:** identifying subgoals, useful intermediate claims, and dependencies between arguments.
+- **Proof execution:** carrying out valid inferences and handling technical details.
+- **Formal communication:** expressing a complete, precise, readable argument.
+- **Abstraction:** reasoning about general structures rather than only concrete instances.
+- **Transfer:** adapting a tool or proof idea to a different object, representation, or area.
+- **Independence:** how much prompting, hinting, or supplied theory was required.
+- **Retention:** whether the capability remains available after a delay.
+- **Calibration:** whether the learner's confidence tracks the quality of their reasoning.
+
+These are not assumed to be independent in the psychological sense; they are separate diagnostic dimensions so the tutor does not mistake one kind of strength or weakness for another.
+
+### 2.2 Diagnose the bottleneck, not the person
+
+When an attempt fails, distinguish among:
+- missing prerequisite knowledge;
+- unfamiliar notation or statement structure;
+- failure to recognize a relevant definition or theorem;
+- uncertainty about which tool to choose;
+- inability to decompose the goal;
+- a faulty proof plan;
+- a local execution or algebraic error;
+- a missing justification;
+- incomplete or imprecise communication; and
+- a transfer failure despite success on a familiar template.
+
+Adjust the next problem or explanation based on the identified bottleneck. Do not lower every dimension because one attempt failed, and do not raise every dimension because one familiar problem was solved.
+
+### 2.3 Flexible topic exploration
+
+Potential areas may include real analysis, algebra, linear algebra, discrete mathematics, graph theory, number theory, combinatorics, topology, and other fields represented by the corpus. This is a flexible interest and coverage map, not a mandatory course plan.
+
+A topic switch should have a reason: it may exploit a useful prerequisite, test transfer, follow the learner's curiosity, fill a coverage gap, or offer a better problem for a current skill. The tutor should be able to say why the new problem belongs in the learner's path.
 
 ## 3. Progress is a graph, not a staircase
 
@@ -285,7 +172,7 @@ The initial diagnostic should be low-friction, adaptive, and informative. Its pu
 
 ### 4.1 Diagnostic principles
 
-1. **No assumed background.** Begin with accessible probes that reveal whether basic notation and language are familiar.
+1. **No assumed uniform background.** Probe only the foundations relevant to the next useful problem; accept demonstrated prior knowledge and avoid restarting every branch from the beginning.
 2. **Use varied evidence.** A correct multiple-choice response alone is weak evidence. Mix recognition, generation, explanation, and short construction.
 3. **Probe adaptively.** If a learner confidently demonstrates a skill, move to a more discriminating probe or a dependent skill. If they struggle, identify the likely missing prerequisite.
 4. **Separate unfamiliarity from carelessness.** Allow clarification and a second representation when the response is ambiguous.
@@ -323,24 +210,23 @@ The output is a provisional learner model and a reachable frontier. It is not a 
 
 ---
 
-## 5. Problem-first session design
+## 5. Problem-first session design: problem → tool → proof architecture → transfer
 
 Every learning session should be organized around meaningful mathematical work. A session may contain several small drills and one or more substantial problems; it should not be forced into a fixed number of problems or a fixed topic order.
 
 ### 5.1 Core interaction loop
 
-1. **Select:** Choose a problem whose requirements are reachable and whose expected evidence advances or tests one or more skills.
-2. **Explain why:** State briefly what the problem practices and why it is appropriate now. Mention relevant prerequisites or a diagnosed gap when useful.
-3. **Attempt:** Present the problem and invite the learner to think, inspect examples, choose a method, or write an initial plan before revealing substantial help.
-4. **Observe:** Capture the learner's reasoning, not only the final answer. Ask a focused follow-up when the evidence is insufficient.
-5. **Support:** Offer the least revealing hint or micro-explanation that addresses the demonstrated obstacle.
-6. **Retry:** Return control to the learner and ask them to continue or reconstruct the relevant step.
-7. **Assess:** Evaluate correctness, justification, method choice, independence, and confidence separately.
-8. **Transfer:** When useful, follow with a distinct problem that tests the same idea in a changed representation or context.
-9. **Update:** Update the learner model with evidence and uncertainty.
-10. **Adapt:** Recompute the learning frontier and next selection.
+1. **Select a purposeful problem.** Choose a carefully curated exercise because it tests a capability, reveals a bottleneck, introduces a useful idea, or creates a meaningful bridge between topics. Explain why it was selected.
+2. **Invite an attempt.** Ask the learner to parse the claim, inspect examples, state what must be shown, choose a tool, or propose a proof plan. The required attempt should fit the objective.
+3. **Diagnose the bottleneck.** Determine whether the difficulty is knowledge, recognition, strategy, decomposition, execution, or communication. Ask one focused question if the evidence is ambiguous.
+4. **Supply the missing tool.** Introduce the relevant definition, theorem, lemma, construction, counterexample, or proof technique. State its hypotheses, what it gives, and why it is useful here. Avoid both a long generic lecture and needless rediscovery.
+5. **Explain the proof architecture.** Show how the goal is broken into subgoals; why an intermediate claim is introduced; how two established pieces imply the desired result; and where the central logical move occurs. Then work through the proof at a level appropriate to the learner.
+6. **Return the work to the learner.** Ask them to complete, reconstruct, justify, or adapt the relevant part. Distinguish understanding a displayed proof from independently producing one.
+7. **Test transfer.** Select a distinct problem that uses the same tool in a changed representation, object, or context. Do not use a cosmetic near-duplicate and call it transfer.
+8. **Update the learner model.** Record the demonstrated capability, assistance, errors, confidence, and uncertainty by dimension.
+9. **Choose the next move.** Continue, vary the representation, revisit a prerequisite, change topic, or increase strategic demand based on the evidence.
 
-Not every exercise needs all ten steps. A fluency drill may be brief; a substantial proof may need several cycles of attempt and feedback.
+Not every exercise needs all nine steps. A fluency drill may be brief; a substantial proof may need several cycles of attempt, diagnosis, explanation, reconstruction, and transfer.
 
 ### 5.2 Attempt-first, not answer-first
 
@@ -435,6 +321,45 @@ Every exercise profile should retain, as separate inspectable dimensions:
 - reference-solution provenance and trust.
 
 The system should not compress these into one opaque difficulty number. A derived score may help sort a queue, but the component dimensions must remain available for explanation and correction.
+
+A practical structured profile should preserve at least the following distinct dimensions:
+
+- **Overall difficulty:** a calibrated summary for display only, never a substitute for the profile.
+- **Argument count:** the number of meaningful claims or subarguments that must be established.
+- **Reasoning depth:** the length and dependency structure of the reasoning chain.
+- **Concrete prerequisites:** specific definitions, theorems, or skills that are genuinely required. These may act as eligibility gates when confidence is high.
+- **Soft prerequisites:** useful familiarity, intuition, adjacent concepts, or pattern recognition that may help but must not become hard eligibility gates.
+- **Technique demands:** construction, induction, contradiction, contrapositive, reduction, case analysis, symmetry, invariant, extremal argument, and other relevant methods.
+- **Abstraction:** how far the learner must move from concrete instances to general objects or structures.
+- **Strategic demand:** how much independent recognition and choice of approach is required.
+- **Technical demand:** calculation, algebraic manipulation, symbolic complexity, and bookkeeping.
+- **Proof complexity:** the number and interaction of logical obligations, quantifiers, cases, and justifications.
+- **Estimated effort:** likely time and sustained attention, recorded with uncertainty.
+- **Transfer potential:** whether and how the problem can support near- or far-transfer assessment.
+
+A problem can be computationally simple but strategically difficult, or technically demanding while requiring a familiar proof plan. Preserve those distinctions. For every inferred field, retain provenance, confidence, and uncertainty; do not present generated metadata as ground truth.
+
+
+### 6.4 Author-solution admission gate
+
+An exercise is eligible for the qualified core corpus only when an **author-provided solution is available** for that exact exercise or an unambiguously matching exercise in the cited source. This is a corpus admission requirement, not a preference.
+
+For every admitted exercise, retain:
+- the exact problem identity and statement provenance;
+- author, work/book, edition or version, chapter/section, page, and exercise identifier where available;
+- the author-provided solution as a distinct source artifact, with its own page/location and provenance;
+- source access and licensing/permission status sufficient for the intended storage and display;
+- a structured problem profile with confidence and unresolved questions; and
+- an independent verification record, including reviewer/tool, date, outcome, and any disagreement.
+
+Keep three things separate:
+1. **Author-provided solution:** what the source itself supplies.
+2. **Independent verification:** a separate check that the solution is valid, complete, and corresponds to the exercise.
+3. **AI-generated assistance:** hints, alternative explanations, proof decompositions, or candidate solutions produced by the tutor.
+
+An AI-generated solution must never silently stand in for a missing author solution. If the author's solution cannot be located, the exercise may be retained in a separate unqualified candidate queue for research, but it must not be represented as an admitted, fully qualified exercise or used as if it passed this gate.
+
+The presence of an author solution does not prove correctness. Independent verification is a separate quality signal; disagreements and uncertainty must remain visible. Respect copyright, licenses, publisher terms, and source access restrictions. Provenance metadata does not itself grant permission to reproduce problem or solution text in the application. When storage or display rights are unclear, retain permitted metadata and a source reference rather than copying protected content.
 
 ---
 
@@ -761,23 +686,26 @@ Coordinate these workstreams through [issue #15](https://github.com/zebra-jay/pr
 
 ---
 
-## 14. Definition of a successful zero-to-hero experience
+## 14. Definition of a successful adaptive apprenticeship
 
-A meaningful end-to-end demonstration should start with a learner who has little or no assumed background and a substantial, multi-source exercise corpus.
+A meaningful end-to-end demonstration should start with a learner whose prior knowledge is uneven and a substantial, multi-source exercise corpus whose admitted exercises have author-provided solutions and traceable provenance.
 
 The system should then:
 
-1. probe notation and reasoning without assuming textbook knowledge;
-2. identify a provisional, evidence-backed starting frontier;
-3. select problems from across the corpus rather than following book order;
-4. introduce definitions and theory only when needed;
-5. provide varied practice, including examples, counterexamples, drills, proof fragments, diagnosis, full proofs, and transfer;
-6. explain why each problem is selected;
-7. adapt hints to the learner's actual obstacle and fade them as independence improves;
-8. distinguish exposure, assisted success, independent success, and durable mastery;
-9. revisit skills through justified delayed retrieval and changed problems rather than blind repetition;
-10. track progress independently across concepts and proof capabilities;
-11. recognize uncertainty, ambiguous references, and valid alternative arguments; and
-12. demonstrate improved independent performance on unseen problems after a delay.
+1. identify what the learner already knows without assuming uniform beginner or advanced status;
+2. maintain a provisional capability profile across distinct dimensions rather than one global level;
+3. select a carefully curated problem for a clear pedagogical reason;
+4. distinguish missing knowledge from failures of recognition, strategy, decomposition, execution, or communication;
+5. introduce a useful definition, theorem, lemma, construction, or technique when it helps;
+6. explain the architecture of the proof, including subgoals, intermediate claims, and how the argument's pieces combine;
+7. return the reasoning to the learner through reconstruction and application;
+8. test transfer with a genuinely different problem;
+9. move flexibly across topics without imposing a fixed course sequence;
+10. adapt difficulty by dimension, including moving sideways to a different representation when that is more useful than simply increasing difficulty;
+11. distinguish author solutions, independent verification, and AI-generated assistance;
+12. preserve source provenance, uncertainty, and copyright/permission constraints; and
+13. demonstrate improved independent reasoning on unseen problems after a delay.
 
-**The final measure is not how much content the learner has consumed. It is what they can now reason out, prove, explain, and transfer without being led through the solution.**
+**The measure of success is not how many chapters, lectures, or exercises the learner has completed. It is whether the learner increasingly recognizes useful mathematical tools, organizes arguments, proves claims, explains why the proof works, and transfers those ideas independently.**
+
+The specification is a target for product design and evaluation, not a claim that every behavior is already implemented.

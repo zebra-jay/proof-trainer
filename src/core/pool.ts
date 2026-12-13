@@ -298,7 +298,7 @@ export function prerequisiteStatus(
   }
 
   for (const raw of problem.profile?.prerequisites ?? []) {
-    const canonical = resolveConcept(graph, raw);
+    const canonical = resolveGraphConcept(graph, raw);
     if (canonical) required.add(canonical);
     else if (raw.trim()) unresolved.add(raw.trim());
   }

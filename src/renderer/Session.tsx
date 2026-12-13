@@ -195,14 +195,25 @@ function WorkedExample(props: { attempt: AttemptView; busy: boolean; onSend: (t:
         <strong>Reference solution</strong>
         {props.attempt.referenceSolution ? <MathText text={props.attempt.referenceSolution} /> : <p className="sub">{props.attempt.tutorOnline ? 'No reference solution is on file; reason it through with the tutor.' : 'No reference solution is on file; use your previous attempt and your own reasoning.'}</p>}
       </div>
-      <div className="card row">
+      <div className="card">
         {props.attempt.tutorOnline ? (
           <>
-            <input className="grow" value={msg} placeholder="Predict the next step, or ask about this one" onChange={(e) => setMsg(e.target.value)} />
-            <button className="btn" disabled={props.busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>Send</button>
+            <div className="row" style={{ marginBottom: 10 }}>
+              <button className="btn" disabled={props.busy || !props.attempt.referenceSolution}
+                onClick={() => props.onSend('Please give me a guided exposition of the reference proof. Start with the central idea and a short proof map. Then explain one load-bearing move at a time: what it establishes, which facts or hypotheses it uses, why it is useful, and where it is used next. Distinguish the key insight from routine verification. If the source skips a justification, unpack it only if it follows; flag a genuine gap rather than inventing a repair. Pause after each important move so I can predict or ask questions. End with the reusable idea and a cue for recognizing it in another problem.')}>
+                Explain the proof
+              </button>
+              <span className="sub">A guided explanation, separate from the source proof.</span>
+            </div>
+            <div className="row">
+              <input className="grow" value={msg} placeholder="Predict the next step, or ask about this one" onChange={(e) => setMsg(e.target.value)} />
+              <button className="btn" disabled={props.busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>Send</button>
+            </div>
           </>
-        ) : <span className="sub">{props.attempt.referenceSolution ? 'Read the solution and work through each step offline.' : 'No reference solution is available; review your previous attempt.'}</span>}
-        <button className="btn ghost" disabled={props.busy} onClick={props.onDone}>I understand it, finish</button>
+        ) : <span className="sub">{props.attempt.referenceSolution ? 'The source proof is available offline. Guided AI exposition requires the tutor connection.' : 'No reference solution is available; review your previous attempt.'}</span>}
+        <div style={{ marginTop: 10 }}>
+          <button className="btn ghost" disabled={props.busy} onClick={props.onDone}>I understand it, finish</button>
+        </div>
       </div>
     </>
   );

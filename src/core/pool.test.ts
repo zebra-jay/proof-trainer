@@ -333,7 +333,7 @@ describe('canonical graph prerequisite integration', () => {
       profile: prof(['sets']),
     });
     const advanced = makeProblem('advanced-ex', {
-      profile: prof(['Advanced Algebra']),
+      profile: prof(['Advanced Algebra'], ['A theorem absent from the graph']),
     });
     const problems = [foundation, advanced];
     const empty = buildPortfolioQueue({
@@ -363,5 +363,7 @@ describe('canonical graph prerequisite integration', () => {
 
     expect(progressed.mix.gatedCount).toBe(0);
     expect(progressed.queue.map((item) => item.problemId)).toContain('advanced-ex');
+    const advancedItem = progressed.queue.find((item) => item.problemId === 'advanced-ex');
+    expect(advancedItem?.reason.reasons.join(' ')).toContain('not used as gates');
   });
 });

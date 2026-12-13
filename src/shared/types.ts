@@ -175,6 +175,13 @@ export interface SessionMixSummary {
   gatedCount: number;
 }
 
+export interface QueueAssessment {
+  kind: 'retention' | 'transfer_near' | 'transfer_far';
+  nodeId: string;
+  dimension: import('../core/learner-evidence').CapabilityDimension;
+  scope?: 'near' | 'far';
+}
+
 export interface QueueItem {
   problemId: string;
   reviewOf?: string;
@@ -183,4 +190,6 @@ export interface QueueItem {
   reason?: QueueSelectionReason;
   /** True when this item is served from the candidate fallback, never the qualified core. */
   candidate?: boolean;
+  /** Assessment intent survives session persistence and determines the evidence kind at finish. */
+  assessment?: QueueAssessment;
 }

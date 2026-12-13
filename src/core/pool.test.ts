@@ -386,6 +386,47 @@ describe('canonical graph prerequisite integration', () => {
     const mastery = buildLearnerConceptMastery(problems, new Map(), new Map(), undefined, graph);
     expect(prerequisiteStatus(advanced, corpus, mastery, graph).unmet).toEqual(['foundation']);
   });
+  it('uses reviewed concrete vector prerequisites in the actual queue and unlocks after evidence', () => {
+    const foundationVector = emptyProblemProfileVector();
+    foundationVector.skillLabels = {
+      value: ['sets'], confidence: 0.9, source: 'human_review', rationale: 'Reviewed concept mapping.',
+    };
+    const foundation = makeProblem('foundation-vector', { profileVector: foundationVector });
+    const advancedVector = emptyProblemProfileVector();
+    advancedVector.concretePrerequisites = {
+      value: [{ nodeId: 'foundation', confidence: 0.9, rationale: 'Required before this proof.' }],
+      confidence: 0.9,
+      source: 'author_solution',
+      rationale: 'Explicit prerequisite used by the source proof.',
+    };
+    const advanced = makeProblem('advanced-vector', { profileVector: advancedVector });
+    const problems = [foundation, advanced];
+    const gated = buildPortfolioQueue({
+      problems, states: new Map(), skills: new Map(), now: NOW, budgetMinutes: 60, graph, rng: () => 0.5,
+    });
+    expect(gated.mix.gatedCount).toBe(1);
+    expect(gated.queue.map((item) => item.problemId)).not.toContain('advanced-vector');
+
+    const demonstrated: ProblemState = {
+      problemId: 'foundation-vector',
+      card: null,
+      mode: 'cold',
+      lastOutcome: 'hit',
+      lastAttemptAt: NOW.toISOString(),
+      attempts: 1,
+    };
+    const unlocked = buildPortfolioQueue({
+      problems,
+      states: new Map([['foundation-vector', demonstrated]]),
+      skills: new Map(),
+      now: NOW,
+      budgetMinutes: 60,
+      graph,
+      rng: () => 0.5,
+    });
+    expect(unlocked.queue.map((item) => item.problemId)).toContain('advanced-vector');
+  });
+
 
   it('does not gate on low-confidence, model-estimated, soft, or legacy free-text prerequisites', () => {
     const foundation = makeProblem('foundation-vector', {

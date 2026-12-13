@@ -340,27 +340,36 @@ export class Store {
     return this.appendEvidenceBatch([evidence]);
   }
 
-  /**
-   * Atomically append a batch. Every item is validated against the ledger including
-   * earlier items in this batch; any invalid item rolls the entire batch back.
-   */
+  /** Append a batch inside an existing transaction, validating against all prior items. */
+  private appendEvidenceBatchInTransaction(observations: LearnerEvidence[]): EvidenceLedger {
+    let ledger = this.getEvidenceLedger();
+    const insert = this.db.prepare(`INSERT INTO learner_evidence(
+      id, node_id, dimension, task_id, kind, outcome, assistance, confidence, quality, occurred_at, provenance_json
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const evidence of observations) {
+      ledger = recordEvidence(ledger, evidence);
+      insert.run(
+        evidence.id, evidence.nodeId, evidence.dimension, evidence.taskId, evidence.kind,
+        evidence.outcome, evidence.assistance, evidence.confidence, evidence.quality,
+        evidence.occurredAt, JSON.stringify(evidence.provenance),
+      );
+    }
+    return ledger;
+  }
+
+  /** Atomically append a batch; any invalid item rolls the entire batch back. */
   appendEvidenceBatch(observations: LearnerEvidence[]): EvidenceLedger {
-    const append = this.db.transaction((items: LearnerEvidence[]) => {
-      let ledger = this.getEvidenceLedger();
-      const insert = this.db.prepare(`INSERT INTO learner_evidence(
-        id, node_id, dimension, task_id, kind, outcome, assistance, confidence, quality, occurred_at, provenance_json
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
-      for (const evidence of items) {
-        ledger = recordEvidence(ledger, evidence);
-        insert.run(
-          evidence.id, evidence.nodeId, evidence.dimension, evidence.taskId, evidence.kind,
-          evidence.outcome, evidence.assistance, evidence.confidence, evidence.quality,
-          evidence.occurredAt, JSON.stringify(evidence.provenance),
-        );
-      }
-      return ledger;
-    });
+    const append = this.db.transaction((items: LearnerEvidence[]) => this.appendEvidenceBatchInTransaction(items));
     return append(observations);
+  }
+
+  /** Commit an attempt's terminal state and all derived evidence as one unit. */
+  updateAttemptWithEvidence(attempt: AttemptRow, observations: LearnerEvidence[]): void {
+    const commit = this.db.transaction((row: AttemptRow, items: LearnerEvidence[]) => {
+      this.updateAttempt(row);
+      this.appendEvidenceBatchInTransaction(items);
+    });
+    commit(attempt, observations);
   }
 
   allSkills(): Map<string, SkillState> {

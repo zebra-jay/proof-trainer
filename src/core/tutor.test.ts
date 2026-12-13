@@ -59,7 +59,7 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('identify it explicitly instead of silently fixing it');
     expect(prompt).toContain('recognition cue');
     expect(prompt).toContain('how a later step depends on it');
-    expect(prompt).toContain('reconstruction from a blank page');
+    expect(prompt).toContain('Then require a blank-page reconstruction');
     expect(prompt).toContain('distinct transfer exercise');
     expect(prompt).toContain('Do not treat watching the proof as mastery');
   });

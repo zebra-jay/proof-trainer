@@ -8,6 +8,11 @@ import type { ProblemState, StoredCard } from '../core/scheduler';
 import { subjectForTechnique, type SubjectDefinition } from '../shared/subjects';
 import { MAX_ACTIVE_SLICES, type MaterialSlice, type SliceStatus } from '../core/materials';
 import { canonicalStatementKey, inferExerciseFormat, problemSources } from '../core/pool';
+import {
+  recordEvidence,
+  type EvidenceLedger,
+  type LearnerEvidence,
+} from '../core/learner-evidence';
 
 export type DB = Database.Database;
 
@@ -26,6 +31,21 @@ CREATE TABLE IF NOT EXISTS problem_state (
   problem_id TEXT PRIMARY KEY, card TEXT, mode TEXT NOT NULL, last_outcome TEXT, last_attempt_at TEXT, attempts INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS skill_state (technique TEXT PRIMARY KEY, level INTEGER NOT NULL, recent TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS learner_evidence (
+  id TEXT PRIMARY KEY,
+  node_id TEXT NOT NULL,
+  dimension TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  assistance TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  quality REAL,
+  occurred_at TEXT NOT NULL,
+  provenance_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learner_evidence_capability
+  ON learner_evidence(node_id, dimension, occurred_at);
 CREATE TABLE IF NOT EXISTS sessions (date TEXT PRIMARY KEY, queue TEXT NOT NULL, switched INTEGER NOT NULL DEFAULT 0, mix_json TEXT);
 CREATE TABLE IF NOT EXISTS attempts (
   id TEXT PRIMARY KEY, problem_id TEXT NOT NULL, review_of TEXT, kind TEXT NOT NULL, mode TEXT NOT NULL,
@@ -283,6 +303,64 @@ export class Store {
       ON CONFLICT(problem_id) DO UPDATE SET card=excluded.card, mode=excluded.mode, last_outcome=excluded.last_outcome,
       last_attempt_at=excluded.last_attempt_at, attempts=excluded.attempts`)
       .run(s.problemId, s.card ? JSON.stringify(s.card) : null, s.mode, s.lastOutcome, s.lastAttemptAt, s.attempts);
+  }
+
+  /**
+   * Load the append-only learner evidence ledger in insertion order.
+   * The core ledger owns semantic validation; SQLite owns durable storage.
+   */
+  getEvidenceLedger(): EvidenceLedger {
+    const rows = this.db.prepare(`SELECT id, node_id, dimension, task_id, kind, outcome, assistance,
+      confidence, quality, occurred_at, provenance_json FROM learner_evidence ORDER BY rowid`)
+      .all() as Array<{
+        id: string; node_id: string; dimension: LearnerEvidence['dimension']; task_id: string;
+        kind: LearnerEvidence['kind']; outcome: LearnerEvidence['outcome']; assistance: LearnerEvidence['assistance'];
+        confidence: number; quality: number | null; occurred_at: string; provenance_json: string;
+      }>;
+    return {
+      version: 1,
+      observations: rows.map((row) => ({
+        id: row.id,
+        nodeId: row.node_id,
+        dimension: row.dimension,
+        taskId: row.task_id,
+        kind: row.kind,
+        outcome: row.outcome,
+        assistance: row.assistance,
+        confidence: row.confidence,
+        quality: row.quality,
+        occurredAt: row.occurred_at,
+        provenance: JSON.parse(row.provenance_json) as LearnerEvidence['provenance'],
+      })),
+    };
+  }
+
+  /** Append one observation, validating it against all previously persisted history. */
+  appendEvidence(evidence: LearnerEvidence): EvidenceLedger {
+    return this.appendEvidenceBatch([evidence]);
+  }
+
+  /**
+   * Atomically append a batch. Every item is validated against the ledger including
+   * earlier items in this batch; any invalid item rolls the entire batch back.
+   */
+  appendEvidenceBatch(observations: LearnerEvidence[]): EvidenceLedger {
+    const append = this.db.transaction((items: LearnerEvidence[]) => {
+      let ledger = this.getEvidenceLedger();
+      const insert = this.db.prepare(`INSERT INTO learner_evidence(
+        id, node_id, dimension, task_id, kind, outcome, assistance, confidence, quality, occurred_at, provenance_json
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+      for (const evidence of items) {
+        ledger = recordEvidence(ledger, evidence);
+        insert.run(
+          evidence.id, evidence.nodeId, evidence.dimension, evidence.taskId, evidence.kind,
+          evidence.outcome, evidence.assistance, evidence.confidence, evidence.quality,
+          evidence.occurredAt, JSON.stringify(evidence.provenance),
+        );
+      }
+      return ledger;
+    });
+    return append(observations);
   }
 
   allSkills(): Map<string, SkillState> {

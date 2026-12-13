@@ -104,7 +104,7 @@ A correct answer after substantial hints is not equivalent to an independent col
 
 ## 3. Current implementation snapshot
 
-**Verified against `main` at commit `a8816123b51b0dc87adb65aa1d14f4c29509d5a5` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
+**Verified against `main` at commit `d32098118681a845bec902450f358ff3a59dc1b0` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
 
 ### Implemented or merged on main
 
@@ -143,8 +143,8 @@ A green result described in a PR body is not a substitute for checking the live 
 
 - **Qualified corpus admission is not yet on main.** PR #22 proposes author-solution provenance, rights evidence, independent verification, additive persistence, and a candidate-only fallback. Until merged, do not claim the running application enforces that contract.
 - **Learner evidence is not yet fully persistent or connected to attempts.** PR #21 supplies a pure ledger; PR #26 supplies a pure verdict adapter; PR #28 proposes append-time guards. The runtime attempt-completion and database integration remain outstanding.
-- **Diagnostic placement is not yet wired into the app.** PR #23 is a pure graph-based placement module; corpus-backed probes, persistence, and scheduler/UI integration remain outstanding.
-- **Proof-architecture guidance is partially implemented in a proposed branch.** PR #24 adds a deterministic scaffold and tutor prompt instructions, but structured bottleneck evidence and actual curated transfer-queue selection remain outstanding.
+- **Diagnostic placement is not yet wired into the app.** The pure graph-based module from PR #23 is on main; corpus-backed probes, persistence, and scheduler/UI integration remain outstanding.
+- **Proof-architecture guidance is partially implemented.** PR #24 adds a deterministic scaffold and tutor prompt instructions on main, but structured bottleneck evidence and actual curated transfer-queue selection remain outstanding.
 - **Retention/transfer assessment is not yet wired into sessions, persistence, or UI.** PR #25 is a pure planner/builder; its append-time invariants are separately proposed in PR #28.
 - **The multidimensional profile vector is not yet persisted or used by import review/scheduling.** PR #27 is a pure model/adapter; the scalar legacy difficulty still exists in the live problem schema.
 - **Corpus coverage is not yet exposed in the application.** PR #29 is a pure report over supplied problem metadata; real Library wiring and reviewed alias management remain outstanding.
@@ -179,8 +179,8 @@ Historical PT-01–PT-14 references in earlier PRs and issue #15 remain historic
 | PT-12 | Canonical graph → scheduler integration | **Merged** in PR #20. Do not reopen without a specific defect. |
 | PT-13 | Author-solution provenance and qualified-corpus admission | **PR #22 open.** Shared types, import validation, persistence, Library/import UI. Review/merge before extending this contract; do not create competing provenance fields. |
 | PT-14 | Atomic-skill learner evidence model | **Merged** in PR #21. Pure ledger exists; persistence/runtime integration remains. |
-| PT-15 | Diagnostic placement | **PR #23 open.** Pure module exists; remaining work is corpus-backed probe supply, persistence, and scheduler/UI wiring. |
-| PT-16 | Proof-architecture tutoring | **PR #24 open.** Pure scaffold and tutor prompt changes exist; remaining work is structured bottleneck evidence and curated transfer-queue wiring. |
+| PT-15 | Diagnostic placement | **Merged** in PR #23. Pure module exists; remaining work is corpus-backed probe supply, persistence, and scheduler/UI wiring. |
+| PT-16 | Proof-architecture tutoring | **Merged** in PR #24. Pure scaffold and tutor prompt changes exist; remaining work is structured bottleneck evidence and curated transfer-queue wiring. |
 | PT-17 | Corpus ingestion, review, and coverage | **Not yet integrated.** Coordinate with PT-13 and the repository owner before touching importers. An unreviewed whole-book PDF importer patch was reported locally by the owner; it overlaps `pdfimport.ts`, trainer/import UI, API, and preload files. |
 | PT-18 | Retention, cold retrieval, and transfer | **PR #25 open.** Pure planner exists; remaining work is persistence and session/UI integration. PR #28 separately hardens ledger append invariants. |
 | PT-19 | Pedagogical evaluation fixtures | **Claimed/in progress in issue #15** at the snapshot time. Check the lease and branch before touching `src/core/evaluation/` or `docs/EVALUATION.md`. |

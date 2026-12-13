@@ -5,8 +5,9 @@ import type {
 } from '../shared/types';
 import {
   buildCorpusConceptIndex, buildLearnerConceptMastery, formatLabel, inferExerciseFormat, isNearDuplicate,
-  normalizeConceptKey, problemConceptKeys, problemTopics, unmetPrerequisites,
+  problemConceptKeys, problemTopics, prerequisiteStatus,
 } from './pool';
+import { seedGraph, type KnowledgeGraph } from './graph';
 
 /** FSRS card in a JSON-safe form. */
 export interface StoredCard {
@@ -99,6 +100,8 @@ export interface QueueInput {
   attemptedToday?: Set<string>;
   /** Optional resolver for custom technique labels when computing concept overlap and reasons. */
   labelFor?: (id: string) => string;
+  /** Canonical concept graph. Defaults to the reviewed introductory-algebra seed graph. */
+  graph?: KnowledgeGraph;
 }
 
 export interface PortfolioResult {
@@ -137,17 +140,18 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
   const slots = slotsFor(input.budgetMinutes, input.minutesPerProblem);
   const today = input.attemptedToday ?? new Set<string>();
   const labelFor = input.labelFor ?? techniqueLabelFor;
+  const graph = input.graph ?? seedGraph();
   const level = (t: string): number => skills.get(t)?.level ?? 1;
   const attempts = (p: Problem): number => states.get(p.id)?.attempts ?? 0;
   const byId = new Map(problems.map((p) => [p.id, p]));
 
-  const corpusIndex = buildCorpusConceptIndex(problems, labelFor);
-  const mastery = buildLearnerConceptMastery(problems, states, skills, labelFor);
+  const corpusIndex = buildCorpusConceptIndex(problems, labelFor, graph);
+  const mastery = buildLearnerConceptMastery(problems, states, skills, labelFor, graph);
   const conceptCache = new Map<string, Set<string>>();
   const conceptsOf = (p: Problem): Set<string> => {
     let cached = conceptCache.get(p.id);
     if (!cached) {
-      cached = problemConceptKeys(p, labelFor);
+      cached = problemConceptKeys(p, labelFor, graph);
       conceptCache.set(p.id, cached);
     }
     return cached;
@@ -156,7 +160,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
   const isReady = (p: Problem): boolean => {
     let cached = readyCache.get(p.id);
     if (cached === undefined) {
-      cached = unmetPrerequisites(p, corpusIndex, mastery).length === 0;
+      cached = prerequisiteStatus(p, corpusIndex, mastery, graph, labelFor).unmet.length === 0;
       readyCache.set(p.id, cached);
     }
     return cached;
@@ -188,9 +192,8 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
   for (const p of problems) {
     if (attempts(p) === 0 && !used.has(p.id) && !isReady(p)) {
       gatedCount++;
-      for (const req of unmetPrerequisites(p, corpusIndex, mastery)) {
-        const key = normalizeConceptKey(req);
-        if (key) gatedPrereqDemand.set(key, (gatedPrereqDemand.get(key) ?? 0) + 1);
+      for (const req of prerequisiteStatus(p, corpusIndex, mastery, graph, labelFor).unmet) {
+        gatedPrereqDemand.set(req, (gatedPrereqDemand.get(req) ?? 0) + 1);
       }
     }
   }
@@ -379,6 +382,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     const best = scored[0];
     const topics = recordCoverage(best.p, best.fmt);
     const primaryLabel = labelFor(primary(best.p));
+    const prerequisiteInfo = prerequisiteStatus(best.p, corpusIndex, mastery, graph, labelFor);
 
     const reasons: string[] = [];
     if (best.weakHits > 0) reasons.push(`Reinforces weaker skill area (${primaryLabel})`);
@@ -386,7 +390,14 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     if (best.addsTopic) reasons.push(`Broadens topic mix: ${primaryLabel}`);
     if (best.addsFormat) reasons.push(`Adds exercise format: ${formatLabel(best.fmt)}`);
     if (reasons.length === 0) reasons.push(`Matches current level (${level(primary(best.p))}/5) in ${primaryLabel}`);
-    reasons.push('Prerequisites met');
+    reasons.push('All resolvable hard prerequisites are met');
+    if (prerequisiteInfo.unresolved.length > 0) {
+      reasons.push(`Unresolved prerequisite labels (not used as gates): ${prerequisiteInfo.unresolved.slice(0, 3).join(', ')}`);
+    }
+    if (prerequisiteInfo.unavailable.length > 0) {
+      const labels = prerequisiteInfo.unavailable.map((id) => graph.nodes.get(id)?.label ?? id);
+      reasons.push(`Prerequisites not covered by another corpus exercise (not blocking): ${labels.slice(0, 3).join(', ')}`);
+    }
 
     const summary = best.weakHits > 0
       ? `Targets weaker skill (${primaryLabel}) via ${formatLabel(best.fmt)}.`

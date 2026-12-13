@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome, Problem, SkillState } from '../shared/types';
 import {
-  canonicalStatementKey, findDuplicateProblem, inferExerciseFormat, isNearDuplicate, mergeProblemSources,
-  normalizeStatement, statementSimilarity,
+  buildCorpusConceptIndex, buildLearnerConceptMastery, canonicalStatementKey, findDuplicateProblem,
+  inferExerciseFormat, isNearDuplicate, mergeProblemSources, normalizeStatement, prerequisiteStatus, statementSimilarity,
 } from './pool';
 import { buildPortfolioQueue, reviewCard, type ProblemState } from './scheduler';
+import { buildGraph } from './graph';
 
 const NOW = new Date('2026-12-12T10:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -247,5 +248,122 @@ describe('portfolio scheduler', () => {
     expect(result.mix.topics).toEqual(['subgroup_test']);
     expect(result.mix.formats).toEqual(['full_proof']);
     expect(result.mix.gatedCount).toBe(0);
+  });
+});
+
+
+describe('canonical graph prerequisite integration', () => {
+  const graph = buildGraph(
+    [
+      { id: 'foundation', label: 'Foundational sets', aliases: ['sets', 'basic set theory'] },
+      { id: 'advanced', label: 'Advanced algebra', aliases: ['advanced algebra'] },
+      { id: 'independent', label: 'Independent topic', aliases: ['standalone topic'] },
+    ],
+    [{ from: 'foundation', to: 'advanced' }],
+  );
+
+  const prof = (skills: string[], prerequisites: string[] = []): NonNullable<Problem['profile']> => ({
+    difficulty: 30,
+    solutionSteps: 3,
+    solutionWords: 40,
+    argumentTypes: ['direct'],
+    theorems: [],
+    skills,
+    prerequisites,
+    confidence: 'high' as const,
+    rationale: 'Test profile.',
+  });
+
+  it('canonicalizes aliases and gates graph prerequisites when another corpus exercise can teach them', () => {
+    const foundation = makeProblem('foundation-ex', {
+      profile: prof(['sets']),
+    });
+    const advanced = makeProblem('advanced-ex', {
+      profile: prof(['Advanced Algebra'], ['Foundational sets']),
+    });
+    const problems = [foundation, advanced];
+    const corpus = buildCorpusConceptIndex(problems, undefined, graph);
+    const mastery = buildLearnerConceptMastery(problems, new Map(), new Map(), undefined, graph);
+
+    expect(corpus.get('foundation')).toEqual(new Set(['foundation-ex']));
+    expect(corpus.get('advanced')).toEqual(new Set(['advanced-ex']));
+    expect(prerequisiteStatus(advanced, corpus, mastery, graph)).toEqual({
+      unmet: ['foundation'],
+      unresolved: [],
+      unavailable: [],
+    });
+  });
+
+  it('does not turn ordinary skills or topics into hard prerequisites', () => {
+    const problem = makeProblem('independent-ex', {
+      profile: prof(['Foundational sets']),
+    });
+    const corpus = buildCorpusConceptIndex([problem], undefined, graph);
+    const mastery = buildLearnerConceptMastery([problem], new Map(), new Map(), undefined, graph);
+
+    expect(prerequisiteStatus(problem, corpus, mastery, graph).unmet).toEqual([]);
+  });
+
+  it('reports unknown prerequisite labels without blocking the problem', () => {
+    const problem = makeProblem('unknown-prereq', {
+      profile: prof(['Independent topic'], ['A theorem absent from the graph']),
+    });
+    const corpus = buildCorpusConceptIndex([problem], undefined, graph);
+    const mastery = buildLearnerConceptMastery([problem], new Map(), new Map(), undefined, graph);
+    const status = prerequisiteStatus(problem, corpus, mastery, graph);
+
+    expect(status.unmet).toEqual([]);
+    expect(status.unresolved).toEqual(['A theorem absent from the graph']);
+  });
+
+  it('does not deadlock when a graph prerequisite has no other provider in the corpus', () => {
+    const problem = makeProblem('advanced-only', {
+      profile: prof(['Advanced Algebra']),
+    });
+    const corpus = buildCorpusConceptIndex([problem], undefined, graph);
+    const mastery = buildLearnerConceptMastery([problem], new Map(), new Map(), undefined, graph);
+    const status = prerequisiteStatus(problem, corpus, mastery, graph);
+
+    expect(status.unmet).toEqual([]);
+    expect(status.unavailable).toEqual(['foundation']);
+  });
+
+  it('uses graph readiness in the actual portfolio queue and unlocks after evidence', () => {
+    const foundation = makeProblem('foundation-ex', {
+      profile: prof(['sets']),
+    });
+    const advanced = makeProblem('advanced-ex', {
+      profile: prof(['Advanced Algebra'], ['A theorem absent from the graph']),
+    });
+    const problems = [foundation, advanced];
+    const empty = buildPortfolioQueue({
+      problems, states: new Map(), skills: new Map(), now: NOW, budgetMinutes: 60, graph, rng: () => 0.5,
+    });
+
+    expect(empty.mix.gatedCount).toBe(1);
+    expect(empty.queue.map((item) => item.problemId)).not.toContain('advanced-ex');
+
+    const demonstrated: ProblemState = {
+      problemId: 'foundation-ex',
+      card: null,
+      mode: 'cold',
+      lastOutcome: 'hit',
+      lastAttemptAt: NOW.toISOString(),
+      attempts: 1,
+    };
+    const progressed = buildPortfolioQueue({
+      problems,
+      states: new Map([['foundation-ex', demonstrated]]),
+      skills: new Map(),
+      now: NOW,
+      budgetMinutes: 60,
+      graph,
+      rng: () => 0.5,
+    });
+
+    expect(progressed.mix.gatedCount).toBe(0);
+    expect(progressed.queue.map((item) => item.problemId)).toContain('advanced-ex');
+    const advancedItem = progressed.queue.find((item) => item.problemId === 'advanced-ex');
+    expect(advancedItem?.reason.reasons.join(' ')).toContain('not used as gates');
   });
 });

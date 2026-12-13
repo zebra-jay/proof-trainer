@@ -6,6 +6,7 @@ import {
 } from './pool';
 import { buildPortfolioQueue, reviewCard, type ProblemState } from './scheduler';
 import { buildGraph } from './graph';
+import { emptyProblemProfileVector } from './profile-vector';
 
 const NOW = new Date('2026-12-12T10:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -327,6 +328,102 @@ describe('canonical graph prerequisite integration', () => {
     expect(status.unmet).toEqual([]);
     expect(status.unavailable).toEqual(['foundation']);
   });
+  it('indexes source-aware vector skill and theorem labels as concepts', () => {
+    const vector = emptyProblemProfileVector();
+    vector.skillLabels = {
+      value: ['Advanced Algebra'],
+      confidence: 0.9,
+      source: 'human_review',
+      rationale: 'Reviewed skill label.',
+    };
+    vector.theoremLabels = {
+      value: ['Foundational sets'],
+      confidence: 0.9,
+      source: 'author_solution',
+      rationale: 'Named in the author solution.',
+    };
+    const problem = makeProblem('vector-labelled', { profileVector: vector });
+    const corpus = buildCorpusConceptIndex([problem], undefined, graph);
+    expect(corpus.get('advanced')).toEqual(new Set(['vector-labelled']));
+    expect(corpus.get('foundation')).toEqual(new Set(['vector-labelled']));
+  });
+
+  it('gates only high-confidence author-reviewed concrete vector prerequisites', () => {
+    const foundationVector = emptyProblemProfileVector();
+    foundationVector.skillLabels = {
+      value: ['sets'],
+      confidence: 0.9,
+      source: 'human_review',
+      rationale: 'Reviewed concept mapping.',
+    };
+    const foundation = makeProblem('foundation-vector', { profileVector: foundationVector });
+
+    const advancedVector = emptyProblemProfileVector();
+    advancedVector.concretePrerequisites = {
+      value: [{ nodeId: 'foundation', confidence: 0.9, rationale: 'The proof uses set membership.' }],
+      confidence: 0.9,
+      source: 'human_review',
+      rationale: 'Explicitly reviewed hard prerequisite.',
+    };
+    const advanced = makeProblem('advanced-vector', { profileVector: advancedVector });
+    const problems = [foundation, advanced];
+    const corpus = buildCorpusConceptIndex(problems, undefined, graph);
+    const mastery = buildLearnerConceptMastery(problems, new Map(), new Map(), undefined, graph);
+    expect(prerequisiteStatus(advanced, corpus, mastery, graph).unmet).toEqual(['foundation']);
+  });
+
+  it('does not gate on low-confidence, model-estimated, soft, or legacy free-text prerequisites', () => {
+    const foundation = makeProblem('foundation-vector', {
+      profileVector: (() => {
+        const vector = emptyProblemProfileVector();
+        vector.skillLabels = {
+          value: ['sets'], confidence: 0.9, source: 'human_review', rationale: 'Reviewed.',
+        };
+        return vector;
+      })(),
+    });
+    const lowConfidence = emptyProblemProfileVector();
+    lowConfidence.concretePrerequisites = {
+      value: [{ nodeId: 'foundation', confidence: 0.79, rationale: 'Weak edge.' }],
+      confidence: 0.9,
+      source: 'human_review',
+      rationale: 'Weak edge confidence.',
+    };
+    const modelEstimated = emptyProblemProfileVector();
+    modelEstimated.concretePrerequisites = {
+      value: [{ nodeId: 'foundation', confidence: 0.99, rationale: 'Model guess.' }],
+      confidence: 0.99,
+      source: 'model_estimate',
+      rationale: 'Model-estimated edge.',
+    };
+    const softOnly = emptyProblemProfileVector();
+    softOnly.softPrerequisites = {
+      value: [{ nodeId: 'foundation', confidence: 0.99, rationale: 'Helpful but not required.' }],
+      confidence: 0.99,
+      source: 'human_review',
+      rationale: 'Explicitly soft prerequisite.',
+    };
+    const legacyOnly = emptyProblemProfileVector();
+    legacyOnly.legacyPrerequisiteLabels = {
+      value: ['Foundational sets'],
+      confidence: 0.99,
+      source: 'legacy_profile',
+      rationale: 'Unclassified legacy label.',
+    };
+
+    for (const [id, vector] of [
+      ['low', lowConfidence],
+      ['model', modelEstimated],
+      ['soft', softOnly],
+      ['legacy', legacyOnly],
+    ] as const) {
+      const problem = makeProblem(id, { profileVector: vector });
+      const corpus = buildCorpusConceptIndex([foundation, problem], undefined, graph);
+      const mastery = buildLearnerConceptMastery([foundation, problem], new Map(), new Map(), undefined, graph);
+      expect(prerequisiteStatus(problem, corpus, mastery, graph).unmet).toEqual([]);
+    }
+  });
+
 
   it('uses graph readiness in the actual portfolio queue and unlocks after evidence', () => {
     const foundation = makeProblem('foundation-ex', {

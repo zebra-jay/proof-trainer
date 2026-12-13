@@ -9,15 +9,17 @@ export default defineConfig(({ mode }) => ({
     react(),
     ...(mode === 'web' ? [{
       name: 'proof-trainer-web-api-bridge',
-      transformIndexHtml(html: string) {
-        const rendererEntry = '<script type="module" src="./main.tsx"></script>';
-        if (!html.includes(rendererEntry)) {
-          throw new Error('Could not find the renderer entry point for the web API bridge.');
-        }
-        return html.replace(
-          rendererEntry,
-          '<script type="module" src="./web-api.ts"></script>\n    ' + rendererEntry,
-        );
+      transformIndexHtml: {
+        order: 'pre' as const,
+        handler() {
+          return {
+            tags: [{
+              tag: 'script',
+              attrs: { type: 'module', src: '/web-api.ts' },
+              injectTo: 'head-prepend' as const,
+            }],
+          };
+        },
       },
     }] : []),
   ],

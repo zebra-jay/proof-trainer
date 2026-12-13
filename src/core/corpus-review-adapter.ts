@@ -186,7 +186,8 @@ function validateEstimate<T>(
   if (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim())) {
     throw new Error(`${path}.evidenceRefs must contain non-empty locators.`);
   }
-  const rationale = typeof value.rationale === 'string' ? value.rationale : '';
+  if (typeof value.rationale !== 'string') throw new Error(`${path}.rationale must be text.`);
+  const rationale = value.rationale;
   if (value.value === null) {
     if (source !== 'unknown' || confidence !== null) {
       throw new Error(`${path}: unknown estimates must have null confidence and source=unknown.`);
@@ -266,6 +267,37 @@ function unknownEstimate<T>(rationale: string): ProfileEstimate<T> {
   return { value: null, confidence: null, source: 'unknown', rationale, evidenceRefs: [] };
 }
 
+function validateTeaching(value: unknown, path: string): CorpusReviewTeaching {
+  if (!isRecord(value)) throw new Error(`${path} must be an object.`);
+  const stringOrNull = (key: string, max: number): string | null | undefined => {
+    const item = value[key];
+    if (item === undefined) return undefined;
+    if (item !== null && (typeof item !== 'string' || item.length > max)) {
+      throw new Error(`${path}.${key} must be text or null (maximum ${max} characters).`);
+    }
+    return item as string | null;
+  };
+  const stringArray = (key: string, max: number): string[] | undefined => {
+    const item = value[key];
+    if (item === undefined) return undefined;
+    if (!Array.isArray(item) || item.some((entry) => typeof entry !== 'string' || entry.length > max)) {
+      throw new Error(`${path}.${key} must be a list of strings (maximum ${max} characters each).`);
+    }
+    return [...item] as string[];
+  };
+  const pedagogicalRole = value.pedagogicalRole === undefined
+    ? undefined
+    : validateEstimate(value.pedagogicalRole, `${path}.pedagogicalRole`, (item): item is string => typeof item === 'string');
+  return {
+    ...(pedagogicalRole ? { pedagogicalRole } : {}),
+    ...(value.centralIdea !== undefined ? { centralIdea: stringOrNull('centralIdea', 3000) } : {}),
+    ...(value.proofMap !== undefined ? { proofMap: stringOrNull('proofMap', 6000) } : {}),
+    ...(value.recognitionCue !== undefined ? { recognitionCue: stringOrNull('recognitionCue', 2000) } : {}),
+    ...(value.commonTraps !== undefined ? { commonTraps: stringArray('commonTraps', 1000) } : {}),
+    ...(value.reusableTools !== undefined ? { reusableTools: stringArray('reusableTools', 300) } : {}),
+  };
+}
+
 function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
   const path = `problems[${index}]`;
   if (!isRecord(problem)) throw new Error(`${path} must be an object.`);
@@ -273,6 +305,10 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
   if (!isRecord(profile)) throw new Error(`${path}.profile must be an object.`);
   const solution = problem.solution;
   if (solution !== null && typeof solution !== 'string') throw new Error(`${path}.solution must be text or null.`);
+  if (!Array.isArray(problem.extractionNotes) || problem.extractionNotes.some((note) => typeof note !== 'string')) {
+    throw new Error(`${path}.extractionNotes must be a list of text notes.`);
+  }
+  if (!isRecord(problem.teaching)) throw new Error(`${path}.teaching must be an object.`);
   const solutionLocator = problem.solutionLocator;
   if (solutionLocator !== null && typeof solutionLocator !== 'string') throw new Error(`${path}.solutionLocator must be text or null.`);
   const assessment = problem.solutionAssessment;
@@ -290,7 +326,7 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
     statementLocator: requireText(problem.statementLocator, `${path}.statementLocator`),
     solution: solution as string | null,
     solutionLocator: solutionLocator as string | null,
-    extractionNotes: Array.isArray(problem.extractionNotes) ? problem.extractionNotes.filter((x): x is string => typeof x === 'string') : [],
+    extractionNotes: [...problem.extractionNotes] as string[],
     profile: {
       format: formatEstimate(profile.format, `${path}.profile.format`),
       overallDifficulty: numberEstimate(profile.overallDifficulty, `${path}.profile.overallDifficulty`, 0, 100, true),
@@ -322,7 +358,7 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
         severity: typeof item.severity === 'string' ? item.severity : 'note',
       })) : [],
     },
-    teaching: isRecord(problem.teaching) ? problem.teaching as unknown as CorpusReviewTeaching : {},
+    teaching: validateTeaching(problem.teaching, `${path}.teaching`),
     duplicateCandidates: Array.isArray(problem.duplicateCandidates) ? problem.duplicateCandidates.filter(isRecord).map((item) => ({
       problemIdOrSourceRef: typeof item.problemIdOrSourceRef === 'string' ? item.problemIdOrSourceRef : '',
       rationale: typeof item.rationale === 'string' ? item.rationale : '',
@@ -340,6 +376,10 @@ export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocume
   const source = input.source;
   const rights = ['public_domain', 'open_license', 'permission_granted', 'user_owned', 'unknown', 'restricted'];
   if (!rights.includes(String(source.rightsStatus))) throw new Error('source.rightsStatus is invalid.');
+  const sourceKinds = ['textbook', 'problem_set', 'solution_manual', 'lecture_notes', 'personal_notes', 'other'];
+  if (!sourceKinds.includes(String(source.kind))) throw new Error('source.kind is invalid.');
+  const extractionMethods = ['text_layer', 'ocr', 'manual_transcription', 'mixed', 'unknown'];
+  if (source.extractionMethod !== undefined && !extractionMethods.includes(String(source.extractionMethod))) throw new Error('source.extractionMethod is invalid.');
   const sourceValue: CorpusReviewSource = {
     sourceId: requireText(source.sourceId, 'source.sourceId'),
     kind: requireText(source.kind, 'source.kind') as CorpusReviewSource['kind'],
@@ -372,12 +412,19 @@ export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocume
     if (ids.has(problem.problemId)) throw new Error(`Duplicate problemId: ${problem.problemId}.`);
     ids.add(problem.problemId);
   }
-  const contextSources = Array.isArray(input.contextSources) ? input.contextSources.filter(isRecord).map((item) => ({
-    sourceId: requireText(item.sourceId, 'contextSources.sourceId'),
-    kind: requireText(item.kind, 'contextSources.kind') as CorpusReviewContextSource['kind'],
-    locator: requireText(item.locator, 'contextSources.locator'),
-    purpose: requireText(item.purpose, 'contextSources.purpose'),
-  })) : [];
+  if (input.contextSources !== undefined && !Array.isArray(input.contextSources)) throw new Error('contextSources must be an array.');
+  const contextSources = Array.isArray(input.contextSources) ? input.contextSources.map((raw, index) => {
+    if (!isRecord(raw)) throw new Error(`contextSources[${index}] must be an object.`);
+    const kind = requireText(raw.kind, `contextSources[${index}].kind`);
+    const allowedKinds = ['notes', 'definition_reference', 'theorem_reference', 'earlier_section', 'other'];
+    if (!allowedKinds.includes(kind)) throw new Error(`contextSources[${index}].kind is invalid.`);
+    return {
+      sourceId: requireText(raw.sourceId, `contextSources[${index}].sourceId`),
+      kind: kind as CorpusReviewContextSource['kind'],
+      locator: requireText(raw.locator, `contextSources[${index}].locator`),
+      purpose: requireText(raw.purpose, `contextSources[${index}].purpose`),
+    };
+  }) : [];
   return { format: 'proof-trainer-corpus-review', version: 1, source: sourceValue, contextSources, reviewRun, problems };
 }
 

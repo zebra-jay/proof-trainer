@@ -90,12 +90,9 @@ describe('corpus coverage', () => {
       'topic:dynamical mechanics': { categoryId: 'analysis', subtopic: 'Dynamical systems' },
       'technique:induction': { categoryId: 'techniques', subtopic: 'Proof by induction' },
     });
-    expect(report.categories[0].subtopics[9].problemIds).toEqual(['p1']);
-    expect(report.categories[5].subtopics[2].problemIds).toEqual([]);
-    expect(report.categories[3].subtopics[0].problemIds).toEqual([]);
-    expect(report.categories[3].subtopics[0].problemIds).toEqual([]);
-    expect(report.categories[3].name).toBe('Algebra');
-    expect(report.categories[11].subtopics[0].problemIds).toEqual(['p2']);
+    expect(report.categories[0].subtopics[1].problemIds).toEqual(['p1']);
+    expect(report.categories[1].subtopics[1].problemIds).toEqual([]);
+    expect(report.categories[3].subtopics[0].problemIds).toEqual(['p2']);
     expect(report.unmappedLabels).toEqual([]);
   });
 

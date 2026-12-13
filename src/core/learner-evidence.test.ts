@@ -80,6 +80,7 @@ describe('atomic-skill learner evidence', () => {
 
     ledger = recordEvidence(ledger, observation('t1', 'transfer', {
       taskId: 'novel-context',
+      occurredAt: '2026-12-03T10:00:00Z',
       provenance: { source: 'transfer_task', sourceId: 'transfer-1' },
     }));
     const summary = summarizeCapability(ledger, 'subgroups', 'definition_use');

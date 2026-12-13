@@ -9,17 +9,13 @@ export default defineConfig(({ mode }) => ({
     react(),
     ...(mode === 'web' ? [{
       name: 'proof-trainer-web-api-bridge',
-      transformIndexHtml: {
-        order: 'pre' as const,
-        handler() {
-          return {
-            tags: [{
-              tag: 'script',
-              attrs: { type: 'module', src: '/web-api.ts' },
-              injectTo: 'head-prepend' as const,
-            }],
-          };
-        },
+      enforce: 'pre' as const,
+      transform(code: string, id: string) {
+        const sourcePath = id.split('?')[0].replace(/\\\\/g, '/');
+        if (sourcePath.endsWith('/src/renderer/main.tsx')) {
+          return { code: `import './web-api';\\n${code}`, map: null };
+        }
+        return null;
       },
     }] : []),
   ],

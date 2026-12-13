@@ -17,11 +17,9 @@ function problemConcepts(problem: ProblemSummary, graph: ReturnType<typeof seedG
 }
 
 function matchingPreferenceTags(problem: ProblemSummary, selectedNodeId: string, graph: ReturnType<typeof seedGraph>): string[] {
-  const topicTags = problem.topics.filter((tag) => resolveConcept(graph, tag) === selectedNodeId);
-  const techniqueTags = problem.techniques.filter((id) =>
-    resolveConcept(graph, id) === selectedNodeId || resolveConcept(graph, techniqueLabel(id)) === selectedNodeId,
-  );
-  return [...topicTags, ...techniqueTags];
+  // Scheduler preferences match exact problem topic tags. Technique IDs are used for graph mapping,
+  // but are not copied into human-facing topic preferences.
+  return problem.topics.filter((tag) => resolveConcept(graph, tag) === selectedNodeId);
 }
 
 export function Topics({ today, onNavigate, onRefresh }: {
@@ -236,7 +234,7 @@ export function Topics({ today, onNavigate, onRefresh }: {
                   </button>
                 </div>
               )}
-              {preferenceTags.length === 0 && <p className="sub">No exact topic/technique tags are available for this concept, so it cannot currently be added as a scheduler preference.</p>}
+              {preferenceTags.length === 0 && <p className="sub">No exact topic tags are available for this concept, so it cannot currently be added as a scheduler preference.</p>}
               {message && <div className="row" style={{ marginTop: 10, alignItems: 'center' }}><p className="sub grow">{message}</p><button className="btn ghost small" onClick={() => onNavigate('today')}>Go to Today</button></div>}
               {error && <div className="err">{error}</div>}
             </div>

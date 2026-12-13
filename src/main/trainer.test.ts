@@ -99,6 +99,48 @@ describe('structured bottleneck evidence integration', () => {
   });
 });
 
+describe('profile-vector challenge matching in Trainer sessions', () => {
+  it('passes persisted learner evidence into demand-aware queue selection', async () => {
+    const h = setup();
+    const moderate = emptyProblemProfileVector();
+    moderate.strategicDemand = {
+      value: 0.45, confidence: 0.95, source: 'human_review', rationale: 'Moderate method-selection demand.',
+    };
+    const excessive = emptyProblemProfileVector();
+    excessive.strategicDemand = {
+      value: 0.95, confidence: 0.95, source: 'human_review', rationale: 'Very high method-selection demand.',
+    };
+    const selected = await h.trainer.addProblem(np('vector-fit', {
+      statement: 'Prove that the intersection of two subgroups is a subgroup.',
+      difficulty: 2,
+    }));
+    const over = await h.trainer.addProblem(np('vector-over', {
+      statement: 'Show that the centralizer of a subset in a group is a subgroup.',
+      difficulty: 2,
+    }));
+    h.store.putProblemProfileVector(selected.id, { vector: moderate, legacyDifficulty: 2 });
+    h.store.putProblemProfileVector(over.id, { vector: excessive, legacyDifficulty: 2 });
+    h.store.appendEvidenceBatch([{
+      id: 'strategy-evidence-for-queue',
+      nodeId: 'subgroups',
+      dimension: 'strategy',
+      taskId: 'strategy-history-task',
+      kind: 'independent',
+      outcome: 'success',
+      assistance: 'none',
+      confidence: 0.9,
+      quality: 0.9,
+      occurredAt: '2026-12-12T10:00:00Z',
+      provenance: { source: 'problem_attempt', sourceId: 'strategy-history-attempt' },
+    }]);
+
+    await h.trainer.today();
+    const session = h.store.getSession(localDate(new Date('2026-12-12T10:00:00Z')))!;
+    expect(session.queue[0].problemId).toBe(selected.id);
+    expect(session.queue[0].reason?.reasons.some((reason) => reason.includes('strategicDemand'))).toBe(true);
+  });
+});
+
 describe('corpus coverage and reviewed aliases', () => {
   it('reports the full taxonomy and persists field-scoped human-reviewed aliases', async () => {
     const h = setup();

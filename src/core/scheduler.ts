@@ -8,6 +8,8 @@ import {
   problemConceptKeys, problemTopics, prerequisiteStatus,
 } from './pool';
 import { seedGraph, type KnowledgeGraph } from './graph';
+import { assessChallengeFit, type ChallengeFit } from './challenge-fit';
+import type { EvidenceLedger } from './learner-evidence';
 
 /** FSRS card in a JSON-safe form. */
 export interface StoredCard {
@@ -102,6 +104,8 @@ export interface QueueInput {
   labelFor?: (id: string) => string;
   /** Canonical concept graph. Defaults to the reviewed introductory-algebra seed graph. */
   graph?: KnowledgeGraph;
+  /** Optional independent/assisted capability history used for soft demand matching. */
+  learnerEvidence?: EvidenceLedger;
 }
 
 export interface PortfolioResult {
@@ -119,6 +123,30 @@ function shuffled<T>(items: T[], rng: () => number): T[] {
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
+}
+
+function effortPenalty(fit: ChallengeFit, slotMinutes: number): number {
+  if (fit.effortMinutes === null) return 0;
+  return Math.min(15, Math.max(0, fit.effortMinutes - slotMinutes) * 0.25);
+}
+
+function fitAdjustment(fit: ChallengeFit, weight: number): number {
+  return fit.score === null ? 0 : (fit.score - 0.5) * weight;
+}
+
+function challengeReasons(fit: ChallengeFit, graph: KnowledgeGraph): string[] {
+  const reasons = fit.signals
+    .slice()
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 2)
+    .map((signal) => {
+      const label = graph.nodes.get(signal.nodeId)?.label ?? signal.nodeId;
+      return `Demand fit: ${signal.axis} ${Math.round(signal.demand * 100)}/100 vs ${signal.status} target ${Math.round(signal.target * 100)}/100 for ${label} (profile confidence ${signal.confidence.toFixed(2)}).`;
+    });
+  if (fit.effortMinutes !== null) {
+    reasons.push(`Reviewed effort estimate: ${fit.effortMinutes} min (confidence ${fit.effortConfidence?.toFixed(2)}).`);
+  }
+  return reasons;
 }
 
 function overlapCount(a: Set<string>, b: Set<string>): number {
@@ -141,6 +169,8 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
   const today = input.attemptedToday ?? new Set<string>();
   const labelFor = input.labelFor ?? techniqueLabelFor;
   const graph = input.graph ?? seedGraph();
+  const slotMinutes = input.minutesPerProblem ?? 20;
+  const fitOf = (problem: Problem) => assessChallengeFit(problem, input.learnerEvidence, graph, labelFor);
   const level = (t: string): number => skills.get(t)?.level ?? 1;
   const attempts = (p: Problem): number => states.get(p.id)?.attempts ?? 0;
   const byId = new Map(problems.map((p) => [p.id, p]));
@@ -249,12 +279,14 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
         const qFmt = inferExerciseFormat(q);
         const qSeen = attempts(q) > 0;
         const shared = overlapCount(pConcepts, conceptsOf(q)) + overlapCount(pTopics, new Set(problemTopics(q)));
+        const fit = fitOf(q);
         let score = qSeen ? 50 : 20;
+        score += fitAdjustment(fit, 12) - effortPenalty(fit, slotMinutes);
         if (qFmt !== pFmt) score += 25;
         if (!coveredFormats.has(qFmt)) score += 10;
         if (q.book !== p.book) score += 10;
         score += Math.min(20, shared * 6);
-        return { q, qFmt, qSeen, score, lastAttempt: states.get(q.id)?.lastAttemptAt ?? '' };
+        return { q, qFmt, qSeen, score, fit, lastAttempt: states.get(q.id)?.lastAttemptAt ?? '' };
       })
       .sort((a, b) => b.score - a.score || a.lastAttempt.localeCompare(b.lastAttempt));
 
@@ -264,6 +296,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       const topics = recordCoverage(picked.q, picked.qFmt);
       const primaryLabel = labelFor(primary(p));
       const variedNote = picked.qFmt !== pFmt ? ` using ${formatLabel(picked.qFmt)}` : '';
+      const fitNotes = challengeReasons(picked.fit, graph);
       const reasonText =
         s.lastOutcome && s.lastOutcome !== 'hit'
           ? `Revisits weak skill (${primaryLabel}) with a distinct problem${variedNote}.`
@@ -279,6 +312,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
             `Spaced review for ${p.book} ${p.number}`,
             picked.qFmt !== pFmt ? `Varied format: ${formatLabel(picked.qFmt)}` : `Format: ${formatLabel(picked.qFmt)}`,
             'Distinct exercise avoids template memorization',
+            ...fitNotes,
           ],
           topics,
           format: picked.qFmt,
@@ -314,21 +348,35 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
 
   // Reserve up to one stretch problem (+1 level above current technique level) when room allows.
   let stretch: Problem | undefined;
+  let stretchFit: ChallengeFit | null = null;
   if (slots - queue.length >= 2 && newCount < maxNew) {
     const stretchCandidates = fresh
-      .filter((p) => p.difficulty > level(primary(p)) && !hasNearDuplicateInSession(p))
+      .filter((p) => !hasNearDuplicateInSession(p))
       .map((p) => {
+        const fit = fitOf(p);
+        const vectorExcess = fit.signals.length
+          ? fit.signals.reduce((sum, signal) => sum + Math.max(0, signal.demand - signal.target), 0) / fit.signals.length
+          : null;
+        const isStretch = vectorExcess !== null
+          ? vectorExcess >= 0.15
+          : p.difficulty > level(primary(p));
+        if (!isStretch) return null;
         const target = level(primary(p)) + 1;
         const fmt = inferExerciseFormat(p);
         const topics = problemTopics(p);
-        let score = p.difficulty === target ? 40 : 20 - Math.abs(p.difficulty - target) * 5;
-        score += level(primary(p)) * 4;
+        let score = vectorExcess !== null
+          ? 35 + vectorExcess * 60
+          : p.difficulty === target ? 40 : 20 - Math.abs(p.difficulty - target) * 5;
+        score += vectorExcess === null ? level(primary(p)) * 4 : 0;
+        score -= effortPenalty(fit, slotMinutes);
         if (topics.some((t) => !coveredTopicCounts.has(t))) score += 10;
         if (!coveredFormats.has(fmt)) score += 8;
-        return { p, score };
+        return { p, score, fit };
       })
+      .filter((item): item is { p: Problem; score: number; fit: ChallengeFit } => item !== null)
       .sort((a, b) => b.score - a.score || (tieRank.get(a.p.id)! - tieRank.get(b.p.id)!));
     stretch = stretchCandidates[0]?.p;
+    stretchFit = stretchCandidates[0]?.fit ?? null;
   }
 
   const coreSlots = slots - queue.length - (stretch ? 1 : 0);
@@ -341,6 +389,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       score: number;
       weakHits: number;
       unlocks: number;
+      fit: ChallengeFit;
       addsTopic: boolean;
       addsFormat: boolean;
     }> = [];
@@ -352,6 +401,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       const concepts = conceptsOf(p);
       const targetLevel = level(primary(p));
       const diffGap = Math.abs(p.difficulty - targetLevel);
+      const fit = fitOf(p);
 
       let weakHits = 0;
       let unlocks = 0;
@@ -369,12 +419,14 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       let score = 0;
       score += addsTopic ? 30 : -10 * minTopicRep;
       score += addsFormat ? 22 : 0;
-      score += diffGap <= 1 ? (12 - diffGap * 5) : -12 * diffGap;
+      const scalarWeight = fit.signals.length > 0 ? 0 : 12;
+      score += diffGap <= 1 ? (scalarWeight - diffGap * (scalarWeight * 0.4)) : -scalarWeight * diffGap;
+      score += fitAdjustment(fit, 20) - effortPenalty(fit, slotMinutes);
       score += Math.min(18, weakHits * 4);
       score += Math.min(18, unlocks * 6);
       if (lastBook && p.book !== lastBook) score += 4;
 
-      scored.push({ p, fmt, score, weakHits, unlocks, addsTopic, addsFormat });
+      scored.push({ p, fmt, score, weakHits, unlocks, fit, addsTopic, addsFormat });
     }
 
     if (scored.length === 0) break;
@@ -389,6 +441,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     if (best.unlocks > 0) reasons.push(`Prerequisite for ${best.unlocks} queued problem${best.unlocks === 1 ? '' : 's'}`);
     if (best.addsTopic) reasons.push(`Broadens topic mix: ${primaryLabel}`);
     if (best.addsFormat) reasons.push(`Adds exercise format: ${formatLabel(best.fmt)}`);
+    reasons.push(...challengeReasons(best.fit, graph));
     if (reasons.length === 0) reasons.push(`Matches current level (${level(primary(best.p))}/5) in ${primaryLabel}`);
     reasons.push('All resolvable hard prerequisites are met');
     if (prerequisiteInfo.unresolved.length > 0) {
@@ -435,13 +488,24 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     const fmt = inferExerciseFormat(stretch);
     const topics = recordCoverage(stretch, fmt);
     const primaryLabel = labelFor(primary(stretch));
+    const vectorStretch = !!stretchFit?.signals.length;
+    const leadingAxis = stretchFit?.signals
+      .slice()
+      .sort((a, b) => (b.demand - b.target) - (a.demand - a.target))[0];
     queue.push({
       problemId: stretch.id,
       kind: 'stretch',
       mode: 'cold',
       reason: {
-        summary: `Stretch problem (+1 difficulty above level ${level(primary(stretch))}) in ${primaryLabel}.`,
-        reasons: ['Stretch challenge above current level', `Format: ${formatLabel(fmt)}`, 'Prerequisites met'],
+        summary: vectorStretch && leadingAxis
+          ? `Stretch challenge with elevated ${leadingAxis.axis} demand in ${primaryLabel}.`
+          : `Stretch problem (+1 difficulty above level ${level(primary(stretch))}) in ${primaryLabel}.`,
+        reasons: [
+          vectorStretch ? 'Multidimensional demand exceeds current evidence targets.' : 'Stretch challenge above current level',
+          `Format: ${formatLabel(fmt)}`,
+          'Prerequisites met',
+          ...challengeReasons(stretchFit ?? { score: null, signals: [], effortMinutes: null, effortConfidence: null }, graph),
+        ],
         topics,
         format: fmt,
         prerequisitesMet: true,

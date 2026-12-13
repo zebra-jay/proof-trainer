@@ -12,7 +12,8 @@ import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/gr
 import { applyOutcome, newSkill } from '../core/ladder';
 import { offlineHint } from '../core/offline';
 import {
-  canonicalStatementKey, findDuplicateProblem, inferExerciseFormat, mergeProblemSources, problemSources, problemTopics,
+  buildCorpusConceptIndex, buildLearnerConceptMastery, canonicalStatementKey, findDuplicateProblem, inferExerciseFormat,
+  mergeProblemSources, prerequisiteStatus, problemSources, problemTopics,
 } from '../core/pool';
 import { buildPortfolioQueue, reviewCard, type ProblemState } from '../core/scheduler';
 import { autoEscalate, HINT_NAMES, nextHintLevel, sessionDone, shouldSwitchToWorkedExamples } from '../core/session';
@@ -25,7 +26,7 @@ import { assessCorpusAdmission } from '../core/admission';
 import { buildGraph, resolveConcept, SEED_NODES, SEED_EDGES } from '../core/graph';
 import { capabilityDimensionForBottleneck, recordTutorVerdictEvidence } from '../core/tutor-evidence';
 import { summarizeEvidence } from '../core/learner-evidence';
-import { assessmentReport } from '../core/retention';
+import { assessmentReport, buildAssessmentEvidence, planAssessments, type AssessmentTask } from '../core/retention';
 import type { AttemptRow, Store } from './db';
 import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
@@ -454,6 +455,25 @@ export class Trainer {
     return slice.status === 'stable' && (this.store.getState(problem.id)?.attempts ?? 0) > 0;
   }
 
+  /** Build task metadata for all history, but mark only qualified, prerequisite-ready problems selectable. */
+  private assessmentTasks(allProblems: Problem[], eligibleProblems: Problem[]): AssessmentTask[] {
+    const labelFor = (id: string) => this.techniqueLabel(id);
+    const corpusIndex = buildCorpusConceptIndex(eligibleProblems, labelFor, SEED_GRAPH);
+    const mastery = buildLearnerConceptMastery(
+      eligibleProblems, this.store.allStates(), this.store.allSkills(), labelFor, SEED_GRAPH,
+    );
+    const eligibleIds = new Set(eligibleProblems
+      .filter((problem) => prerequisiteStatus(problem, corpusIndex, mastery, SEED_GRAPH, labelFor).unmet.length === 0)
+      .map((problem) => problem.id));
+    return allProblems.map((problem) => ({
+      id: problem.id,
+      nodeIds: canonicalEvidenceNodes(problem),
+      ...(problem.templateGroup ? { templateGroup: problem.templateGroup } : {}),
+      format: inferExerciseFormat(problem),
+      eligible: eligibleIds.has(problem.id),
+    }));
+  }
+
   private async ensureSession(): Promise<{ date: string; queue: QueueItem[]; switched: boolean; mix: SessionMixSummary }> {
     const now = this.now();
     const date = localDate(now);
@@ -482,7 +502,7 @@ export class Trainer {
       attemptedToday: new Set(),
       labelFor: (id) => this.techniqueLabel(id),
     });
-    const queue = candidateOnly ? portfolio.queue.map((item) => {
+    let queue: QueueItem[] = candidateOnly ? portfolio.queue.map((item) => {
       const problem = this.store.getProblem(item.problemId);
       const decision = problem ? assessCorpusAdmission(problem) : null;
       return {
@@ -500,11 +520,58 @@ export class Trainer {
         },
       };
     }) : portfolio.queue;
-    this.store.putSession(date, queue, false, portfolio.mix);
-    return { date, queue, switched: false, mix: portfolio.mix };
+
+    if (!candidateOnly && problems.length > 0) {
+      const ledger = this.store.getEvidenceLedger();
+      // Generic proof grading currently verifies execution. Other dimensions remain
+      // visible in progress, but are not scheduled for cold checks until they have
+      // dimension-specific success signals.
+      const executionLedger = {
+        version: 1 as const,
+        observations: ledger.observations.filter((item) => item.dimension === 'execution'),
+      };
+      const tasks = this.assessmentTasks(this.store.allProblems(), problems);
+      const plans = planAssessments(executionLedger, SEED_GRAPH, tasks, now.toISOString(), { max: 50 })
+        .filter((plan) => plan.dimension === 'execution' && plan.task)
+        .slice(0, Math.min(2, Math.max(1, portfolio.queue.length)));
+      const assessmentItems: QueueItem[] = plans.map((plan) => {
+        const problem = this.store.getProblem(plan.task!.id)!;
+        const label = SEED_GRAPH.nodes.get(plan.nodeId)?.label ?? plan.nodeId;
+        const summary = plan.kind === 'retention'
+          ? `Cold retention check: ${label}.`
+          : plan.kind === 'transfer_near'
+            ? `Near-transfer check: ${label}.`
+            : `Far-transfer check: ${label}.`;
+        return {
+          problemId: plan.task!.id,
+          kind: plan.kind === 'retention' ? 'review' : 'stretch',
+          mode: 'cold',
+          assessment: {
+            kind: plan.kind,
+            nodeId: plan.nodeId,
+            dimension: plan.dimension,
+            ...(plan.kind === 'transfer_near' ? { scope: 'near' as const } :
+              plan.kind === 'transfer_far' ? { scope: 'far' as const } : {}),
+          },
+          reason: {
+            summary,
+            reasons: [...plan.reasons, ...(plan.weaker ? ['This is a repeated task, so the retention evidence is weaker.'] : [])],
+            topics: problemTopics(problem),
+            format: inferExerciseFormat(problem),
+            prerequisitesMet: true,
+          },
+        };
+      });
+      const assessmentIds = new Set(assessmentItems.map((item) => item.problemId));
+      queue = [...assessmentItems, ...queue.filter((item) => !assessmentIds.has(item.problemId))]
+        .slice(0, Math.max(queue.length, assessmentItems.length));
+    }
+    const mix = this.deriveMix(queue, portfolio.mix.gatedCount);
+    this.store.putSession(date, queue, false, mix);
+    return { date, queue, switched: false, mix };
   }
 
-  private deriveMix(queue: QueueItem[]): SessionMixSummary {
+  private deriveMix(queue: QueueItem[], gatedCount = 0): SessionMixSummary {
     const topics = new Set<string>();
     const formats = new Set<ExerciseFormat>();
     for (const item of queue) {
@@ -513,7 +580,7 @@ export class Trainer {
       for (const t of problemTopics(p)) topics.add(t);
       formats.add(item.reason?.format ?? inferExerciseFormat(p));
     }
-    return { topics: [...topics], formats: [...formats], gatedCount: 0 };
+    return { topics: [...topics], formats: [...formats], gatedCount };
   }
 
   private remaining(queue: QueueItem[], attempts: AttemptRow[]): QueueItem[] {
@@ -847,17 +914,53 @@ export class Trainer {
       : a.verdict?.bottleneck
         ? capabilityDimensionForBottleneck(a.verdict.bottleneck)
         : null;
-    if (a.verdict && !disputed && nodeIds.length > 0 && evidenceDimension) {
+    const queuedAssessment = this.store.getSession(a.sessionDate)?.queue
+      .find((item) => item.problemId === a.problemId && item.mode === a.mode && item.kind === a.kind)?.assessment;
+    if (a.verdict && !disputed && nodeIds.length > 0 && queuedAssessment) {
+      const assistance = a.hintLevel === 0 ? 'none' : a.hintLevel >= 4 ? 'solution' : 'hint';
+      const targetIsExecution = queuedAssessment.dimension === 'execution' && nodeIds.includes(queuedAssessment.nodeId);
+      if (targetIsExecution && (a.verdict.holds || evidenceDimension === queuedAssessment.dimension)) {
+        const ledger = this.store.getEvidenceLedger();
+        const provisional = recordTutorVerdictEvidence({
+          ledger, verdict: a.verdict, nodeIds: [queuedAssessment.nodeId],
+          dimension: queuedAssessment.dimension, taskId: p.id, attemptId: a.id,
+          assistance, occurredAt: now.toISOString(),
+        });
+        const tasks: AssessmentTask[] = this.store.allProblems().map((problem) => ({
+          id: problem.id,
+          nodeIds: canonicalEvidenceNodes(problem),
+          ...(problem.templateGroup ? { templateGroup: problem.templateGroup } : {}),
+          format: inferExerciseFormat(problem),
+        }));
+        const task = tasks.find((item) => item.id === p.id)!;
+        const built = buildAssessmentEvidence(ledger, tasks, {
+          id: provisional.observations[0].id,
+          nodeId: queuedAssessment.nodeId,
+          dimension: queuedAssessment.dimension,
+          task,
+          intended: queuedAssessment.kind === 'retention' ? 'retained' : 'transfer',
+          scope: queuedAssessment.scope,
+          outcome: provisional.outcome as 'success' | 'partial' | 'failure',
+          quality: provisional.quality,
+          assistance,
+          confidence: provisional.confidence,
+          occurredAt: now.toISOString(),
+          sourceId: a.id,
+        });
+        evidenceObservations = [built.evidence];
+      } else if (evidenceDimension) {
+        evidenceObservations = recordTutorVerdictEvidence({
+          ledger: this.store.getEvidenceLedger(), verdict: a.verdict, nodeIds,
+          dimension: evidenceDimension, taskId: p.id, attemptId: a.id,
+          assistance, occurredAt: now.toISOString(),
+        }).observations;
+      }
+    } else if (a.verdict && !disputed && nodeIds.length > 0 && evidenceDimension) {
       const assistance = a.hintLevel === 0 ? 'none' : a.hintLevel >= 4 ? 'solution' : 'hint';
       evidenceObservations = recordTutorVerdictEvidence({
-        ledger: this.store.getEvidenceLedger(),
-        verdict: a.verdict,
-        nodeIds,
-        dimension: evidenceDimension,
-        taskId: p.id,
-        attemptId: a.id,
-        assistance,
-        occurredAt: now.toISOString(),
+        ledger: this.store.getEvidenceLedger(), verdict: a.verdict, nodeIds,
+        dimension: evidenceDimension, taskId: p.id, attemptId: a.id,
+        assistance, occurredAt: now.toISOString(),
       }).observations;
     }
     this.store.updateAttemptWithEvidence(a, evidenceObservations);

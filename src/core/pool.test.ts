@@ -269,8 +269,8 @@ describe('portfolio scheduler', () => {
     technical.strategicDemand = { value: 0.1, confidence: 0.95, source: 'human_review', rationale: 'Routine method.' };
     technical.technicalDemand = { value: 0.25, confidence: 0.95, source: 'human_review', rationale: 'Short execution.' };
     const problems = [
-      makeProblem('strategic-fit', { profileVector: strategic, format: 'full_proof', difficulty: 1 }),
-      makeProblem('technical-fit', { profileVector: technical, format: 'full_proof', difficulty: 1 }),
+      makeProblem('strategic-fit', { profileVector: strategic, topics: ['subgroups'], templateGroup: 'centralizer', statement: 'Prove that the centralizer of a subset of a group is a subgroup.', format: 'full_proof', difficulty: 1 }),
+      makeProblem('technical-fit', { profileVector: technical, topics: ['subgroups'], templateGroup: 'normal-intersection', statement: 'Show that the intersection of two normal subgroups is normal.', format: 'full_proof', difficulty: 1 }),
     ];
     let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, {
       id: 'strategy-proof', nodeId: 'subgroups', dimension: 'strategy', taskId: 'strategy-task',
@@ -279,7 +279,7 @@ describe('portfolio scheduler', () => {
     });
     ledger = recordEvidence(ledger, {
       id: 'execution-failure', nodeId: 'subgroups', dimension: 'execution', taskId: 'execution-task',
-      kind: 'independent', outcome: 'failure', assistance: 'none', confidence: 0.9, quality: 0.1,
+      kind: 'independent', outcome: 'success', assistance: 'none', confidence: 0.9, quality: 0.9,
       occurredAt: NOW.toISOString(), provenance: { source: 'problem_attempt', sourceId: 'execution-failure' },
     });
     const select = (challengeEmphasis: 'strategic' | 'technical') => buildPortfolioQueue({

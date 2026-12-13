@@ -23,6 +23,17 @@ function legacy(overrides: Partial<ProblemProfile> = {}): ProblemProfile {
 }
 
 describe('multidimensional problem profile vector', () => {
+  it('validates all retained per-estimate evidence references', () => {
+    const vector = emptyProblemProfileVector();
+    vector.strategicDemand = {
+      value: 0.6, confidence: 0.9, source: 'model_estimate', rationale: 'Two independent source passages.',
+      evidenceRefs: ['p. 14, exercise 3', 'p. 16, definition 2'],
+    };
+    expect(validateProblemProfileVector(vector)).toEqual([]);
+    vector.strategicDemand.evidenceRefs = ['p. 14', '   '];
+    expect(validateProblemProfileVector(vector).some((issue) => issue.path === 'strategicDemand' && issue.message.includes('evidenceRefs'))).toBe(true);
+  });
+
   it('starts with genuinely unknown independent dimensions', () => {
     const vector = emptyProblemProfileVector();
     expect(vector.argumentCount.value).toBeNull();

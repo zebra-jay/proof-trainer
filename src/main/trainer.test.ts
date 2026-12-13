@@ -112,12 +112,14 @@ describe('profile-vector challenge matching in Trainer sessions', () => {
     };
     const selected = await h.trainer.addProblem(np('vector-fit', {
       statement: 'Prove that the intersection of two subgroups is a subgroup.',
-      difficulty: 2, profileVector: moderate,
+      difficulty: 2,
     }));
-    await h.trainer.addProblem(np('vector-over', {
+    const over = await h.trainer.addProblem(np('vector-over', {
       statement: 'Show that the centralizer of a subset in a group is a subgroup.',
-      difficulty: 2, profileVector: excessive,
+      difficulty: 2,
     }));
+    h.store.putProblemProfileVector(selected.id, { vector: moderate, legacyDifficulty: 2 });
+    h.store.putProblemProfileVector(over.id, { vector: excessive, legacyDifficulty: 2 });
     h.store.appendEvidenceBatch([{
       id: 'strategy-evidence-for-queue',
       nodeId: 'subgroups',

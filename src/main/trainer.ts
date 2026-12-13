@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemFilePreview,
-  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
+  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem, CoverageInfo,
 } from '../shared/api';
 import type {
   ErrorType, ExerciseFormat, NewProblem, Outcome, Problem, QueueItem, QueueSelectionReason, SessionMixSummary, Verdict,
@@ -272,6 +272,7 @@ export class Trainer {
     categoryId: string,
     subtopic: string,
   ): Promise<CoverageInfo> {
+    if (!['topic', 'skill', 'technique'].includes(field)) throw new Error('Choose a valid label field.');
     const alias = label.trim();
     if (!alias) throw new Error('An unmapped label is required.');
     const category = taxonomyJson.categories.find((item) => item.id === categoryId);
@@ -309,13 +310,15 @@ export class Trainer {
   }
 
   async removeCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string): Promise<CoverageInfo> {
+    if (!['topic', 'skill', 'technique'].includes(field)) throw new Error('Choose a valid label field.');
     const aliases = this.readCoverageAliases();
     const prefix = `${field}:`;
     const normalized = normalizeCoverageLabel(label);
     for (const key of Object.keys(aliases)) {
-      if (key.toLowerCase().startsWith(prefix) && normalizeCoverageLabel(key.slice(prefix.length)) === normalized) {
-        delete aliases[key];
-      }
+      const fieldScoped = key.toLowerCase().startsWith(prefix) &&
+        normalizeCoverageLabel(key.slice(prefix.length)) === normalized;
+      const global = !/^(topic|skill|technique):/i.test(key) && normalizeCoverageLabel(key) === normalized;
+      if (fieldScoped || global) delete aliases[key];
     }
     this.store.setSetting('coverageAliases', JSON.stringify(aliases));
     return this.getCoverage();

@@ -175,6 +175,14 @@ describe('corpus-review adapter', () => {
     expect(projection.admission.reasons).toContain('The solution has not been independently verified.');
   });
 
+  it('does not treat a human appears-valid assessment as independent verification', () => {
+    const input = document();
+    input.problems[0].solutionAssessment.reviewerKind = 'human';
+    input.problems[0].solutionAssessment.reviewer = 'Human reviewer';
+    expect(projectCorpusReviewDocument(input)[0].admission.status).toBe('candidate');
+    expect(projectCorpusReviewDocument(input)[0].independentVerification.status).toBe('not_reviewed');
+  });
+
   it('qualifies only an author-published solution with supported rights and explicit human verification', () => {
     const input = document();
     input.problems[0].independentVerification = {

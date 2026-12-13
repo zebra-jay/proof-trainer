@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { request as httpRequest } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Api } from '../shared/api';
 import { createWebServer } from './server';
@@ -51,8 +52,19 @@ describe('local web host', () => {
   });
 
   it('rejects a hostile Host header', async () => {
-    const response = await fetch(baseUrl, { headers: { host: 'attacker.example' } });
-    expect(response.status).toBe(403);
+    const address = server.address() as AddressInfo;
+    const status = await new Promise<number>((resolve, reject) => {
+      const request = httpRequest({
+        hostname: '127.0.0.1', port: address.port, path: '/', method: 'GET',
+        headers: { host: 'attacker.example' }, setHost: false,
+      }, (response) => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode ?? 0));
+      });
+      request.on('error', reject);
+      request.end();
+    });
+    expect(status).toBe(403);
   });
 
   it('rejects cross-origin requests', async () => {

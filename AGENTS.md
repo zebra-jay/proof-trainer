@@ -104,9 +104,9 @@ A correct answer after substantial hints is not equivalent to an independent col
 
 ## 3. Current implementation snapshot
 
-**Verified against `main` at commit `e45f9250bb64064b014cb95f00926f00b87a0c9b` on 2026-12-13.** Re-check the live repository before relying on this snapshot.
+**Verified against `main` at commit `a8816123b51b0dc87adb65aa1d14f4c29509d5a5` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
 
-### Implemented or merged
+### Implemented or merged on main
 
 | Area | Current state |
 |---|---|
@@ -115,37 +115,55 @@ A correct answer after substantial hints is not equivalent to an independent col
 | PDF exercise extraction | Implemented with optional API-backed extraction; see `src/main/pdfimport.ts` |
 | Offline hint ladder and self-grading | Implemented; see `src/core/session.ts`, `src/core/tutor.ts` |
 | FSRS review scheduling and technique-level learner state | Implemented; see `src/core/scheduler.ts` and `src/main/db.ts` |
-| Problem profiles | Implemented with estimated difficulty, solution length/steps, argument types, theorems, skills, prerequisites, confidence, and rationale |
-| Cross-book pool, duplicate handling, varied exercise formats, selection reasons | Implemented in PR #13 |
-| Canonical concept graph | Graph primitives, aliases, DAG validation, prerequisite queries, and frontier helpers merged in PR #14 |
-| External topic discovery taxonomy | Math Problems Vault reference (12 categories / 162 subtopics) merged in PR #17; discovery/coverage reference only |
-| Pedagogical specification | `docs/PEDAGOGICAL_SPEC.md`, merged in PR #18 |
-| Learner teaching-preference profile | `docs/LEARNER_PROFILE.md`, merged in PR #18; preferences only, not mastery evidence |
+| Cross-book pool, duplicate handling, varied formats, selection reasons | Implemented in PR #13 |
+| Canonical concept graph | Graph primitives and canonical prerequisite-aware scheduler integration merged in PRs #14 and #20 |
+| Atomic-skill learner evidence ledger | Pure evidence model merged in PR #21; persistent application integration is not complete |
+| External topic discovery taxonomy | Math Problems Vault reference (12 categories / 162 subtopics) merged in PR #17; it is a discovery/coverage reference, not a curriculum |
+| Pedagogical specification and learner preferences | `docs/PEDAGOGICAL_SPEC.md` and `docs/LEARNER_PROFILE.md`, merged in PR #18 |
 | Multi-agent coordination | This file and issue #15 |
 
-### Important gaps: do not mistake specifications or primitives for finished product behavior
+### Open implementation PRs (snapshot)
 
-- The canonical graph in `src/core/graph.ts` is **not yet the scheduler's source of prerequisite truth**. The current scheduler still derives concept readiness from profile/free-text metadata in `src/core/pool.ts`.
-- Persistent learner evidence is still largely technique-level (`SkillState`); there is no complete, durable per-concept/per-skill evidence model with independent dimensions such as recall, theorem recognition, proof execution, transfer, retention, independence, and calibration.
-- Problem profiles are estimates, not calibrated against outcomes, and do not yet express the full multidimensional problem model in the pedagogical specification.
-- Current problem/import types permit `solution: null`. They do not yet enforce the new qualified-core rule that every admitted exercise has an **author-provided** solution with source/location and permission/licensing provenance. Existing `trust` values are not a substitute for that provenance.
-- The current import workflow does not yet provide a complete reviewable, resumable multi-source corpus pipeline with author-solution verification, uncertainty review, and coverage reporting.
-- There is no reliable diagnostic placement process that identifies an uneven starting point from evidence.
-- The current tutor/hint workflow is not yet the complete problem → bottleneck diagnosis → reusable tool → proof architecture → independent reconstruction → distinct transfer loop.
-- Delayed cold retrieval, explicit near/far transfer assessment, and mastery updates from those outcomes are incomplete.
-- The pedagogical and learner-profile documents specify intended behavior; they do not prove the runtime implements it.
+These are separate branches, not merged runtime behavior. Re-check current state before relying on this list.
+
+| PR | Work | Validation reported in PR description at snapshot time |
+|---|---|---|
+| #22 | Author-solution provenance, qualified-core admission, import/persistence changes | GitHub Actions CI #75 reported green |
+| #23 | Diagnostic placement pure module | Local typecheck/tests/build reported; CI not confirmed |
+| #24 | Proof-architecture guidance and bottleneck rubric; tutor prompt integration | GitHub Actions CI #84 reported green |
+| #25 | Retention, cold retrieval, and transfer assessment pure module | Local typecheck/tests/build reported; CI not confirmed |
+| #26 | Tutor verdict → learner evidence adapter | GitHub Actions CI #85 reported green |
+| #27 | Multidimensional problem-profile vector and conservative legacy adapter | GitHub Actions CI #86 reported green |
+| #28 | Append-time retained/transfer evidence guards | No local test/build; CI not confirmed |
+| #29 | Taxonomy-to-corpus coverage reporting primitive | No local test/build; CI not confirmed |
+
+A green result described in a PR body is not a substitute for checking the live check suite. Empty status/workflow responses mean validation is unknown, not passed.
+
+### Important integration gaps
+
+- **Qualified corpus admission is not yet on main.** PR #22 proposes author-solution provenance, rights evidence, independent verification, additive persistence, and a candidate-only fallback. Until merged, do not claim the running application enforces that contract.
+- **Learner evidence is not yet fully persistent or connected to attempts.** PR #21 supplies a pure ledger; PR #26 supplies a pure verdict adapter; PR #28 proposes append-time guards. The runtime attempt-completion and database integration remain outstanding.
+- **Diagnostic placement is not yet wired into the app.** PR #23 is a pure graph-based placement module; corpus-backed probes, persistence, and scheduler/UI integration remain outstanding.
+- **Proof-architecture guidance is partially implemented in a proposed branch.** PR #24 adds a deterministic scaffold and tutor prompt instructions, but structured bottleneck evidence and actual curated transfer-queue selection remain outstanding.
+- **Retention/transfer assessment is not yet wired into sessions, persistence, or UI.** PR #25 is a pure planner/builder; its append-time invariants are separately proposed in PR #28.
+- **The multidimensional profile vector is not yet persisted or used by import review/scheduling.** PR #27 is a pure model/adapter; the scalar legacy difficulty still exists in the live problem schema.
+- **Corpus coverage is not yet exposed in the application.** PR #29 is a pure report over supplied problem metadata; real Library wiring and reviewed alias management remain outstanding.
+- **There is no complete resumable, multi-source ingestion and human-review workflow.** The repository has JSON/PDF import foundations, but not a verified, large, deduplicated corpus with author solutions and provenance at scale.
+- **The complete adaptive loop is not yet integrated:** corpus-backed diagnosis → reachable problem → attempt → bottleneck diagnosis → just-in-time tool → proof architecture → independent reconstruction → distinct transfer → delayed cold retrieval → evidence-driven rescheduling.
+- Estimates and model-produced classifications remain uncertain until calibrated against reviewed corpus data and real learner outcomes.
 
 ### Key files for discovery
 
 - Domain types: `src/shared/types.ts`
 - Canonical graph: `src/core/graph.ts`
-- Pool and current prerequisite inference: `src/core/pool.ts`
+- Pool and prerequisite-aware selection: `src/core/pool.ts`
 - Scheduler: `src/core/scheduler.ts`
 - Profile parsing: `src/core/profile.ts`
 - Problem-pack validation: `src/core/problem-file.ts`
 - PDF extraction: `src/main/pdfimport.ts`
 - Persistence and migrations: `src/main/db.ts`
 - Tutor and hints: `src/core/tutor.ts`, `src/core/session.ts`
+- Learner evidence: `src/core/learner-evidence.ts`
 - Pedagogy: `docs/PEDAGOGICAL_SPEC.md`
 - Teaching preferences: `docs/LEARNER_PROFILE.md`
 - Product implementation spec: `SPEC.md`
@@ -154,38 +172,35 @@ A correct answer after substantial hints is not equivalent to an independent col
 
 ## 4. Open implementation workstreams
 
-The following workstreams are newly numbered. Historical PT-01–PT-11 references in issue #15 and earlier PRs remain historical; do not reuse their IDs. These are candidate tasks, **not claims**. Agents must inspect the live code and registry, then claim exactly one bounded scope before implementation.
+Historical PT-01–PT-14 references in earlier PRs and issue #15 remain historical. Do not reuse task IDs. Status below is a snapshot; check the coordination registry and live PRs before claiming work.
 
-| Task ID | Workstream | Initial boundary and definition of done |
+| Task ID | Workstream | Current state / next boundary |
 |---|---|---|
-| PT-12 | Canonical graph → scheduler integration | Wire `src/core/graph.ts` into prerequisite eligibility and queue selection. Resolve known metadata to canonical IDs, distinguish hard prerequisites from soft familiarity, fail safely on unknown/ambiguous metadata, and explain gating. Keep scope to graph/pool/scheduler and focused tests; coordinate before changing shared domain types or persistence. |
-| PT-13 | Author-solution provenance and qualified-corpus admission | Design and implement explicit author-solution provenance (source identity, edition/version, page/section/exercise, location, permission/licensing status, and independent verification status). Enforce the qualified-core admission gate while retaining a clearly separate unqualified candidate path. Preserve legacy data through a deliberate migration; update JSON/PDF import validation, preview, docs, and tests. Coordinate shared-type/database edits before parallelizing. |
-| PT-14 | Atomic-skill learner evidence model | Design a testable model for evidence by canonical knowledge node and capability dimension. Distinguish exposure, assisted, independent, retained, and transfer evidence; preserve confidence and provenance; do not infer mastery from one attempt. Start with a pure core module and tests; do not edit scheduler, shared types, or database until an interface handoff is agreed. |
-| PT-15 | Diagnostic placement | Build a bounded diagnostic strategy that samples only useful evidence, identifies strengths/gaps across topics and proof capabilities, and returns a reachable starting frontier. Depends on agreed graph and learner-evidence interfaces; do not duplicate PT-12/PT-14. |
-| PT-16 | Proof-architecture tutoring loop | Improve the attempt/diagnosis/tool/proof-architecture/reconstruction/transfer flow. Explain why intermediate claims help and distinguish supplied reference material from AI-generated assistance. Coordinate with learner evidence interfaces; avoid broad UI redesign. |
-| PT-17 | Corpus ingestion, review, and coverage | Build resumable multi-source ingestion, uncertainty/review workflow, deduplication integration, and coverage reporting. Enforce PT-13's admission/provenance contract; do not create a competing schema. |
-| PT-18 | Retention, cold retrieval, and transfer assessment | Add delayed cold checks and distinct near/far transfer evidence, then expose skill-level results. Depends on the learner evidence model; coordinate its interface first. |
-| PT-19 | Pedagogical evaluation fixtures | Create representative learner/corpus fixtures and measurable tests for readiness, breadth, variety, transfer, hint dependence, and valid mastery claims. May proceed independently if it does not change runtime behavior. |
-| PT-20 | End-to-end release validation | Exercise realistic imports and full learning sessions, then validate packaged builds, update flow, and supported platforms. Report exact commands and environments. |
+| PT-12 | Canonical graph → scheduler integration | **Merged** in PR #20. Do not reopen without a specific defect. |
+| PT-13 | Author-solution provenance and qualified-corpus admission | **PR #22 open.** Shared types, import validation, persistence, Library/import UI. Review/merge before extending this contract; do not create competing provenance fields. |
+| PT-14 | Atomic-skill learner evidence model | **Merged** in PR #21. Pure ledger exists; persistence/runtime integration remains. |
+| PT-15 | Diagnostic placement | **PR #23 open.** Pure module exists; remaining work is corpus-backed probe supply, persistence, and scheduler/UI wiring. |
+| PT-16 | Proof-architecture tutoring | **PR #24 open.** Pure scaffold and tutor prompt changes exist; remaining work is structured bottleneck evidence and curated transfer-queue wiring. |
+| PT-17 | Corpus ingestion, review, and coverage | **Not yet integrated.** Coordinate with PT-13 and the repository owner before touching importers. An unreviewed whole-book PDF importer patch was reported locally by the owner; it overlaps `pdfimport.ts`, trainer/import UI, API, and preload files. |
+| PT-18 | Retention, cold retrieval, and transfer | **PR #25 open.** Pure planner exists; remaining work is persistence and session/UI integration. PR #28 separately hardens ledger append invariants. |
+| PT-19 | Pedagogical evaluation fixtures | **Claimed/in progress in issue #15** at the snapshot time. Check the lease and branch before touching `src/core/evaluation/` or `docs/EVALUATION.md`. |
+| PT-20 | End-to-end integration and release validation | **Not started.** After the contracts land, exercise realistic corpus imports and complete sessions; report exact commands/platforms. |
+| PT-21 | Tutor verdict → learner evidence adapter | **PR #26 open.** Pure adapter exists; runtime attempt-completion wiring remains. |
+| PT-22 | Multidimensional problem-profile vector | **PR #27 open.** Pure model exists; persistence, import/review integration, and scheduling use remain. |
+| PT-23 | Append-time evidence invariants | **PR #28 open.** Retained/transfer guards proposed in the ledger; CI not confirmed at snapshot time. |
+| PT-24 | Taxonomy-to-corpus coverage matrix | **PR #29 open.** Pure coverage report exists; Library integration and reviewed alias workflow remain. |
+| PT-25 | Agent brief refresh | **This documentation update.** Preserve the coordination protocol below. |
 
-### Recommended parallel start
+### Recommended next integration sequence
 
-Three agents can start independently if their file boundaries are respected:
+1. Review and land the qualified-corpus contract (PT-13 / PR #22) so all subsequent ingestion uses one source-of-truth schema.
+2. Land the independent pure modules only after checking their current CI and reviewing their contracts (diagnostic, proof architecture, retention, tutor evidence, profile vector, ledger guards, coverage).
+3. Design one coordinated persistence/runtime integration using the agreed interfaces: evidence ledger storage, attempt-to-evidence conversion, diagnostic state, retention plans, and profile vectors. Assign explicit file ownership before parallel agents edit shared types, database, trainer, or renderer.
+4. Connect corpus-backed diagnostic probes and the coverage report to the actual Library, keeping uncertain mappings reviewable rather than auto-promoting guesses.
+5. Build the resumable multi-source corpus workflow around the PT-13 admission contract; coordinate the owner's whole-book importer patch before changing overlapping files.
+6. Validate the complete learning loop with synthetic fixtures and then real, reviewed exercises. Do not claim adaptive behavior from isolated pure modules.
 
-1. **PT-12 — Graph/scheduler integration:** `graph.ts`, `pool.ts`, `scheduler.ts`, and focused core tests. Do not edit shared types or database.
-2. **PT-13 — Author-solution admission/provenance:** own the schema/import/persistence boundary (`shared/types.ts`, `problem-file.ts`, importers, `db.ts`, and related tests). This agent must publish the proposed data contract early so other agents do not invent competing fields.
-3. **PT-14 — Learner evidence model:** new pure module and tests only. Publish a proposed interface; do not touch scheduler, shared types, database, or renderer while PT-12/PT-13 are active.
-
-PT-15 and later dependent work should wait for the relevant interface handoffs. If you want more than three agents immediately, assign PT-19 (test fixtures/evaluation design) as a documentation/test-only task with no production-code overlap.
-
-### Priority and dependency guidance
-
-- PT-12, PT-13, and PT-14 are the first parallel tranche.
-- PT-15 depends on PT-12 and PT-14 interfaces.
-- PT-16 and PT-18 depend on learner-evidence and corpus contracts.
-- PT-17 depends on PT-13's admission/provenance contract.
-- PT-19 can run in parallel if it remains isolated from production modules.
-- PT-20 should validate integrated behavior after the relevant implementation PRs land.
+PT-19 evaluation fixtures can proceed in parallel only within their claimed test/docs boundary. PT-20 should validate integrated behavior after the contracts and runtime wiring land.
 
 A task may be split into smaller independently testable subtasks, but each subtask must have its own explicit ownership claim. No two agents may modify the same files or behavior without an explicit coordinated split recorded in issue #15.
 

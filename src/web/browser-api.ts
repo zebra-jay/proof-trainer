@@ -25,7 +25,7 @@ export function createBrowserApi(fetcher: typeof fetch = fetch): Api {
       return payload.result;
     },
   ]));
-  return methods as Api;
+  return methods as unknown as Api;
 }
 
 // The web-only Vite build loads this module before the React entry point.

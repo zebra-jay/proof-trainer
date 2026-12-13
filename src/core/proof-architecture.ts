@@ -83,7 +83,7 @@ export function buildProofArchitectureGuide(problem: Pick<Problem,
     'Profile fields are estimates and suggestions, not mathematical facts or proof that the learner knows a tool.',
     'Do not invent a theorem statement, lemma, counterexample, or proof step. If the exact reusable result is unavailable, ask for its statement or explain that it needs verification.',
     'Do not dump the complete architecture at once. Reveal only the next useful question permitted by the current hint level.',
-    'After assistance, ask the learner to reconstruct the proof without looking, explain why the intermediate claims work, and solve a distinct transfer problem.',
+    'After assistance, ask the learner to reconstruct the proof without looking and explain why the intermediate claims work. Request a distinct, curated transfer exercise from the caller; do not present a generated example as a vetted corpus item.',
   ];
   return {
     goal: problem.statement,

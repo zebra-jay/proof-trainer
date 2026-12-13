@@ -22,12 +22,27 @@ import {
 import { MAX_PROBLEMS_PER_IMPORT, normalizeNumber } from '../core/importer';
 import { parseProblemFile } from '../core/problem-file';
 import { assessCorpusAdmission } from '../core/admission';
+import { buildGraph, resolveConcept, SEED_NODES, SEED_EDGES } from '../core/graph';
+import { recordTutorVerdictEvidence } from '../core/tutor-evidence';
 import type { AttemptRow, Store } from './db';
 import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
 
 export const DEFAULTS = { model: 'claude-sonnet-5-5', budgetMinutes: 60, stuckCapMinutes: 15 };
 const MAX_ACTIVE_GAP_SECONDS = 300;
+const SEED_GRAPH = buildGraph(SEED_NODES, SEED_EDGES);
+
+/** Only exact reviewed graph aliases become learner-evidence targets. */
+function canonicalEvidenceNodes(problem: Problem): string[] {
+  const labels = [
+    ...problem.techniques,
+    ...(problem.profile?.skills ?? []),
+    ...(problem.profile?.theorems ?? []),
+  ];
+  return [...new Set(labels
+    .map((label) => resolveConcept(SEED_GRAPH, label))
+    .filter((id): id is string => Boolean(id)))];
+}
 
 export interface TrainerDeps {
   store: Store;
@@ -799,7 +814,25 @@ export class Trainer {
     a.errorType = err;
     a.disputed = disputed;
     a.calibration = cal;
-    this.store.updateAttempt(a);
+
+    // A generic proof verdict measures execution only. Do not infer broad topics,
+    // unknown labels, or custom concepts into the canonical learner model.
+    let evidenceObservations = [] as ReturnType<typeof recordTutorVerdictEvidence>['observations'];
+    const nodeIds = a.verdict && !disputed ? canonicalEvidenceNodes(p) : [];
+    if (a.verdict && !disputed && nodeIds.length > 0) {
+      const assistance = a.hintLevel === 0 ? 'none' : a.hintLevel >= 4 ? 'solution' : 'hint';
+      evidenceObservations = recordTutorVerdictEvidence({
+        ledger: this.store.getEvidenceLedger(),
+        verdict: a.verdict,
+        nodeIds,
+        dimension: 'execution',
+        taskId: p.id,
+        attemptId: a.id,
+        assistance,
+        occurredAt: now.toISOString(),
+      }).observations;
+    }
+    this.store.updateAttemptWithEvidence(a, evidenceObservations);
 
     const st: ProblemState = this.store.getState(a.problemId) ?? { problemId: a.problemId, card: null, mode: 'cold', lastOutcome: null, lastAttemptAt: null, attempts: 0 };
     st.card = reviewCard(st.card, outcome, now);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ArgumentType, ExerciseFormat } from '../shared/types';
 import {
   parseAndProjectCorpusReviewDocument,
   projectCorpusReviewDocument,
@@ -54,7 +55,7 @@ function document(): CorpusReviewDocument {
       solutionLocator: 'PDF p. 42, author solution',
       extractionNotes: ['Statement transcribed from the page image and text layer checked.'],
       profile: {
-        format: estimate('full_proof'),
+        format: estimate<ExerciseFormat>('full_proof'),
         overallDifficulty: estimate(85),
         argumentCount: estimate(4),
         reasoningDepth: estimate(62),
@@ -76,12 +77,12 @@ function document(): CorpusReviewDocument {
         proofComplexity: estimate(0.5),
         estimatedEffortMinutes: estimate(25),
         transferPotential: estimate(0.8),
-        topicLabels: estimate(['group theory']),
-        conceptLabels: estimate(['subgroups']),
-        skillLabels: estimate(['subgroup criterion']),
-        theoremLabels: estimate(['subgroup test']),
-        techniqueLabels: estimate(['closure and inverse argument']),
-        argumentTypes: estimate(['direct', 'contradiction']),
+        topicLabels: estimate<string[]>(['group theory']),
+        conceptLabels: estimate<string[]>(['subgroups']),
+        skillLabels: estimate<string[]>(['subgroup criterion']),
+        theoremLabels: estimate<string[]>(['subgroup test']),
+        techniqueLabels: estimate<string[]>(['closure and inverse argument']),
+        argumentTypes: estimate<ArgumentType[]>(['direct', 'contradiction']),
       },
       solutionAssessment: {
         status: 'appears_valid',
@@ -91,7 +92,7 @@ function document(): CorpusReviewDocument {
         issues: [],
       },
       teaching: {
-        pedagogicalRole: estimate('core proof pattern'),
+        pedagogicalRole: estimate<string>('core proof pattern'),
         centralIdea: 'Use closure and inverse closure inherited by the intersection.',
         proofMap: 'Goal → arbitrary element → closure → inverse → identity/nonempty.',
         recognitionCue: 'An intersection is a candidate for preserving shared closure properties.',

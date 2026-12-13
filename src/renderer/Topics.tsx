@@ -102,7 +102,6 @@ export function Topics({ today, onNavigate, onRefresh }: {
       setPreferences(saved);
       await onRefresh();
       setMessage(`Saved ${newPreferenceTags.length} exact topic tag(s) as a soft preference. Future queue ranking may favour them; nothing is excluded.`);
-      onNavigate('today');
     } catch (e) {
       setError((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
     } finally {
@@ -238,7 +237,7 @@ export function Topics({ today, onNavigate, onRefresh }: {
                 </div>
               )}
               {preferenceTags.length === 0 && <p className="sub">No exact topic/technique tags are available for this concept, so it cannot currently be added as a scheduler preference.</p>}
-              {message && <p className="sub">{message}</p>}
+              {message && <div className="row" style={{ marginTop: 10, alignItems: 'center' }}><p className="sub grow">{message}</p><button className="btn ghost small" onClick={() => onNavigate('today')}>Go to Today</button></div>}
               {error && <div className="err">{error}</div>}
             </div>
           </>}

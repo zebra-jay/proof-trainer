@@ -104,7 +104,7 @@ A correct answer after substantial hints is not equivalent to an independent col
 
 ## 3. Current implementation snapshot
 
-**Verified against `main` at commit `92a86657a5df66c311e079da62a9ec8e25a29397` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
+**Verified against `main` at commit `26e11dae5d55e96578d12bcb809669e973fbaa46` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
 
 ### Implemented or merged on main
 
@@ -130,6 +130,7 @@ A correct answer after substantial hints is not equivalent to an independent col
 | Taxonomy-to-corpus coverage | Deterministic coverage report for the 12-category / 162-subtopic Math Problems Vault taxonomy; exact normalized matching and reviewed aliases only; PR #38 |
 | Profile-vector persistence | Separate SQLite table and Store APIs; canonical node validation, legacy scalar retained separately, and delete cleanup; PR #39 |
 | Legacy profile-vector bridge | Existing `Problem.profile` metadata is backfilled and new problem inserts are adapted without inventing missing numeric dimensions or hard prerequisite edges; PR #41 |
+| Profile-vector prerequisite scheduling | Problem records hydrate persisted vectors; reviewed skill/theorem labels enter concept indexing; only high-confidence author/human-reviewed concrete prerequisites gate; soft and legacy labels remain advisory/unclassified; PR #44 |
 | Pedagogical specification and learner preferences | `docs/PEDAGOGICAL_SPEC.md` and `docs/LEARNER_PROFILE.md`, merged in PR #18 |
 | Multi-agent coordination | This file and issue #15 |
 
@@ -141,12 +142,12 @@ No open implementation PRs were returned by the repository query at the time thi
 
 - **The corpus is not yet broad or fully reviewed.** JSON/PDF import foundations and strict qualified-core admission exist, but there is no complete resumable, multi-source workflow that imports a substantial corpus, preserves author solutions/provenance, deduplicates variants, and routes uncertain metadata through human review.
 - **Coverage is not exposed in the application.** PR #38 is a pure report over supplied problem metadata; Library integration and a human-reviewed alias correction workflow remain.
-- **Multidimensional profile vectors are stored but not used by selection.** PR #27 defines the model; PRs #39 and #41 persist/backfill it. Legacy adapters intentionally leave argument count, reasoning depth, abstraction, strategic demand, technical demand, proof complexity, effort, and transfer potential unknown unless explicitly measured. Import review must populate these before the scheduler can use them.
+- **Only the prerequisite/label portions of profile vectors are used by selection.** PR #44 wires reviewed labels and confidence-gated concrete prerequisite edges into the canonical graph. Numeric axes (argument count, reasoning depth, abstraction, strategic demand, technical demand, proof complexity, effort, transfer potential) are stored but do not yet tune challenge selection. Legacy adapters intentionally leave them unknown unless explicitly measured.
 - **The learner evidence loop is partly integrated.** Cold-attempt verdicts write evidence atomically and the Progress screen displays it. The runtime currently attributes successful proofs to execution and failed proofs to the structured bottleneck. It still needs more granular evidence from diagnostics, independent reconstruction, and deliberately designed transfer assessments.
 - **Retention and transfer are assessed but not yet fully scheduled.** Their state is visible in Progress; due cold-retrieval and near/far transfer tasks still need to be inserted into the daily queue and completed attempts persisted with the corresponding retained/transfer evidence kinds.
 - **Diagnostic placement is not yet wired to a corpus-backed probe bank or persisted diagnostic state.** The pure placement model exists, but it does not yet establish mastery; it should guide probe selection and be kept distinct from performance evidence.
 - **Proof-architecture guidance is partially implemented.** The tutor has the proof scaffold and bottleneck vocabulary, but the complete interaction still needs to expose intermediate claims, explain why each lemma is introduced, and support learner partial solutions without replacing their reasoning.
-- **The profile vector and learner model are not yet combined by the scheduler.** The next scheduler should use known dimensions with their evidence confidence, leave unknown dimensions unknown, and avoid falling back to a single scalar difficulty as if it represented all reasoning demands.
+- **Numeric profile demand and learner evidence are not yet combined by the scheduler.** The next scheduler should use known dimensions with per-field confidence and capability evidence, leave unknown dimensions unknown, and avoid falling back to a single scalar difficulty as if it represented all reasoning demands.
 - **The complete adaptive loop is not yet integrated:** reviewed corpus → diagnostic probes → adaptive problem selection → learner attempt → bottleneck-specific tool → proof architecture → independent reconstruction → distinct transfer → delayed cold retrieval → evidence-driven rescheduling.
 - Estimates and model-produced classifications remain uncertain until calibrated against reviewed corpus data and real learner outcomes.
 
@@ -195,16 +196,18 @@ Historical PT-01–PT-14 references in earlier PRs and issue #15 remain historic
 | PT-29 | Persist multidimensional problem-profile vectors | **Merged** in PR #39. |
 | PT-30 | Attribute failed proof evidence to structured bottlenecks | **Merged** in PR #40. |
 | PT-31 | Legacy profile-vector backfill and insert bridge | **Merged** in PR #41. |
-| PT-32 | Agent brief refresh | **This documentation update.** Preserve the coordination protocol below. |
+| PT-32 | Agent brief refresh | **Merged** in PR #42. |
+| PT-33 | Profile-vector prerequisite scheduling | **Merged** in PR #44. Reviewed labels and confidence-gated hard/soft prerequisite behavior are wired into the pool. Numeric demand axes are not yet used for challenge ranking. |
+| PT-34 | Agent brief refresh | **This documentation update.** Preserve the coordination protocol below. |
 
 ### Recommended next integration sequence
 
-1. Add a human-reviewed profile-vector import/review path; keep unknown dimensions null and keep free-text prerequisite labels separate from canonical graph edges.
-2. Connect profile vectors and learner evidence to problem selection using per-dimension confidence and explicit unknown handling; do not reduce the learner to one global score.
+1. Add a human-reviewed profile-vector import/review path; the current JSON importer does not yet accept vector annotations. Keep unknown dimensions null and free-text prerequisite labels separate from canonical graph edges. Coordinate with the owner's whole-book importer patch before touching overlapping files.
+2. Connect numeric profile demands to per-dimension learner evidence in problem selection using confidence-aware, calibrated rules; do not reduce the learner to one global score.
 3. Put due retention and near/far transfer assessments into the daily queue and persist their results using the existing ledger guards.
 4. Connect diagnostic placement to a reviewed corpus-backed probe bank and persist diagnostic state separately from mastery evidence.
 5. Expose the taxonomy coverage report in the Library/import workflow, including a review queue for unmapped labels and aliases.
-6. Build the resumable multi-source corpus workflow around the PT-13 admission contract; coordinate the owner's whole-book importer patch before changing overlapping files.
+6. Complete the resumable multi-source corpus workflow around the PT-13 admission contract.
 7. Validate the complete learning loop with synthetic fixtures and then real, reviewed exercises. Do not claim adaptive behavior from isolated pure modules.
 
 PT-19 evaluation fixtures can proceed in parallel only within their claimed test/docs boundary. PT-20 should validate integrated behavior after the remaining contracts and runtime wiring land.

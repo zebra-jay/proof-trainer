@@ -58,7 +58,8 @@ describe('proof architecture scaffold', () => {
         theorems: [], skills: [], prerequisites: [], confidence: 'low', rationale: '',
       },
     }));
-    expect(guide.availableTools).toEqual([]);
+    expect(guide.availableTools.join(' ')).toContain('Technique association (candidate, not a prescribed method): direct');
+    expect(guide.availableTools.join(' ')).not.toContain('Theorem/result label');
     expect(guide.candidateApproaches).toEqual([]);
     expect(guide.goal).toBe(problem().statement);
   });

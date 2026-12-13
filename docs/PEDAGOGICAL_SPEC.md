@@ -172,7 +172,7 @@ The initial diagnostic should be low-friction, adaptive, and informative. Its pu
 
 ### 4.1 Diagnostic principles
 
-1. **No assumed background.** Begin with accessible probes that reveal whether basic notation and language are familiar.
+1. **No assumed uniform background.** Probe only the foundations relevant to the next useful problem; accept demonstrated prior knowledge and avoid restarting every branch from the beginning.
 2. **Use varied evidence.** A correct multiple-choice response alone is weak evidence. Mix recognition, generation, explanation, and short construction.
 3. **Probe adaptively.** If a learner confidently demonstrates a skill, move to a more discriminating probe or a dependent skill. If they struggle, identify the likely missing prerequisite.
 4. **Separate unfamiliarity from carelessness.** Allow clarification and a second representation when the response is ambiguous.

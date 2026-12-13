@@ -457,8 +457,14 @@ export class Trainer {
     outcome: ProbeOutcome,
     assistance: AssistanceLevel,
   ): Promise<DiagnosticInfo> {
+    if (!['success', 'partial', 'failure'].includes(outcome)) throw new Error('Choose a valid diagnostic outcome.');
+    if (!['none', 'hint', 'worked_example', 'solution'].includes(assistance)) {
+      throw new Error('Choose a valid assistance level.');
+    }
     const state = this.readDiagnosticState();
     if (!state) throw new Error('Start a diagnostic before submitting a result.');
+    const current = nextProbe(SEED_GRAPH, state, this.store.getEvidenceLedger());
+    if (!current || current.probe.id !== probeId) throw new Error('This is no longer the current diagnostic problem.');
     const updated = recordResult(state, {
       probeId,
       outcome,

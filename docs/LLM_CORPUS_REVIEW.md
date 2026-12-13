@@ -4,7 +4,7 @@
 
 Use LLMs as batch extraction and annotation assistants for source material that the user is entitled to process. The goal is a large, varied, source-faithful exercise corpus whose metadata is useful for adaptive teaching—not a pile of vaguely tagged questions or an LLM-authored textbook.
 
-The output is a **provisional review record** conforming to corpus-review.schema.json. It is not currently an app-importable pack. The app's supported import remains problem-import.schema.json, version 1; the v1 importer does not persist the complete multidimensional profile vector.
+The output is a **provisional review record** conforming to corpus-review.schema.json (version 2). Legacy version-1 records remain readable by the adapter but default to candidate-only because they lack explicit solution-source and independent-verification fields. It is not currently an app-importable pack. The app's supported import remains problem-import.schema.json, version 1; the v1 importer does not persist the complete multidimensional profile vector.
 
 ## What is actually in the repository today
 

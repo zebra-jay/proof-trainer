@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemFilePreview,
-  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem, CoverageInfo,
+  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem, CoverageInfo, DiagnosticInfo, DiagnosticProblem,
 } from '../shared/api';
 import type {
   ErrorType, ExerciseFormat, NewProblem, Outcome, Problem, QueueItem, QueueSelectionReason, SessionMixSummary, Verdict,
@@ -9,6 +9,8 @@ import type {
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { activateSlice as activateMaterialSlice, retireSlice as retireMaterialSlice, MAX_ACTIVE_SLICES } from '../core/materials';
 import { calibration, finalOutcome, NEXT_ACTION, verdictHolds } from '../core/grading';
+import { createDiagnostic, nextProbe, placement as diagnosticPlacement, recordResult, toEvidence, type DiagnosticProbe, type DiagnosticState, type ProbeOutcome } from '../core/diagnostic';
+import type { AssistanceLevel, CapabilityDimension } from '../core/learner-evidence';
 import { applyOutcome, newSkill } from '../core/ladder';
 import { offlineHint } from '../core/offline';
 import {
@@ -322,6 +324,146 @@ export class Trainer {
     }
     this.store.setSetting('coverageAliases', JSON.stringify(aliases));
     return this.getCoverage();
+  }
+
+  private readDiagnosticState(): DiagnosticState | null {
+    const raw = this.store.getSetting('diagnosticState');
+    if (!raw) return null;
+    try {
+      const state = JSON.parse(raw) as DiagnosticState;
+      if (state.version !== 1 || !state.id || !Array.isArray(state.probes) || !Array.isArray(state.results)) {
+        throw new Error('Invalid diagnostic state shape.');
+      }
+      return state;
+    } catch {
+      throw new Error('Saved diagnostic state is invalid. Cancel or clear the diagnostic state before continuing.');
+    }
+  }
+
+  private diagnosticProbes(): DiagnosticProbe[] {
+    const ledger = this.store.getEvidenceLedger();
+    const usedTasks = new Set(ledger.observations.map((item) => item.taskId));
+    const byNode = new Map<string, Array<{ problem: Problem; dimension: CapabilityDimension }>>();
+    for (const problem of this.eligiblePoolProblems()) {
+      const nodes = canonicalEvidenceNodes(problem);
+      if (nodes.length !== 1 || usedTasks.has(problem.id)) continue;
+      const dimension = diagnosticDimensionForFormat(problem.format ?? inferExerciseFormat(problem));
+      const candidates = byNode.get(nodes[0]) ?? [];
+      candidates.push({ problem, dimension });
+      byNode.set(nodes[0], candidates);
+    }
+
+    const dimensionCounts = new Map<CapabilityDimension, number>();
+    const probes: DiagnosticProbe[] = [];
+    for (const nodeId of [...byNode.keys()].sort((a, b) => {
+      const areaA = SEED_GRAPH.nodes.get(a)?.area ?? 'general';
+      const areaB = SEED_GRAPH.nodes.get(b)?.area ?? 'general';
+      return areaA.localeCompare(areaB) || a.localeCompare(b);
+    })) {
+      const candidates = byNode.get(nodeId)!;
+      candidates.sort((a, b) => {
+        const dimensionDifference = (dimensionCounts.get(a.dimension) ?? 0) - (dimensionCounts.get(b.dimension) ?? 0);
+        if (dimensionDifference) return dimensionDifference;
+        const effort = (problem: Problem) => {
+          const estimate = problem.profileVector?.estimatedEffortMinutes;
+          return estimate?.value !== null && estimate?.value !== undefined &&
+            estimate.confidence !== null && estimate.confidence >= 0.7 && estimate.source !== 'unknown'
+            ? estimate.value : Number.POSITIVE_INFINITY;
+        };
+        return effort(a.problem) - effort(b.problem) || a.problem.id.localeCompare(b.problem.id);
+      });
+      const chosen = candidates[0];
+      probes.push({ id: chosen.problem.id, nodeId, dimension: chosen.dimension });
+      dimensionCounts.set(chosen.dimension, (dimensionCounts.get(chosen.dimension) ?? 0) + 1);
+    }
+    return probes;
+  }
+
+  private diagnosticProblem(problem: Problem, probe: DiagnosticProbe): DiagnosticProblem {
+    return {
+      id: problem.id,
+      book: problem.book,
+      number: problem.number,
+      statement: problem.statement,
+      solution: problem.solution,
+      format: problem.format ?? inferExerciseFormat(problem),
+      nodeId: probe.nodeId,
+      nodeLabel: SEED_GRAPH.nodes.get(probe.nodeId)?.label ?? probe.nodeId,
+      dimension: probe.dimension,
+    };
+  }
+
+  async getDiagnostic(): Promise<DiagnosticInfo> {
+    const state = this.readDiagnosticState();
+    const ledger = this.store.getEvidenceLedger();
+    const next = state ? nextProbe(SEED_GRAPH, state, ledger) : null;
+    let placement = state ? diagnosticPlacement(SEED_GRAPH, state, ledger) : null;
+    if (state && placement && !next && state.results.length < state.maxProbes) {
+      placement = { ...placement, status: 'complete', probesRemaining: 0 };
+    }
+    const currentProbe = next?.probe;
+    const currentProblem = currentProbe
+      ? (() => {
+          const problem = this.store.getProblem(currentProbe.id);
+          return problem ? this.diagnosticProblem(problem, currentProbe) : null;
+        })()
+      : null;
+    const lastResult = state?.results.at(-1) ?? null;
+    const lastProbe = lastResult ? state?.probes.find((probe) => probe.id === lastResult.probeId) : undefined;
+    const lastProblem = lastProbe ? this.store.getProblem(lastProbe.id) : null;
+    const lastAnsweredProblem = lastProblem && lastProbe
+      ? this.diagnosticProblem(lastProblem, lastProbe)
+      : null;
+    return {
+      state,
+      placement,
+      next,
+      currentProblem,
+      lastResult,
+      lastAnsweredProblem,
+      availableProbeCount: state?.probes.length ?? this.diagnosticProbes().length,
+    };
+  }
+
+  async startDiagnostic(maxProbes = 12): Promise<DiagnosticInfo> {
+    if (!Number.isInteger(maxProbes) || maxProbes < 1 || maxProbes > 100) {
+      throw new Error('Diagnostic probe budget must be an integer between 1 and 100.');
+    }
+    const probes = this.diagnosticProbes();
+    if (!probes.length) {
+      throw new Error('No qualified, unseen, single-concept problems are available for diagnostic placement. Add or admit more suitable exercises first.');
+    }
+    const state = createDiagnostic(SEED_GRAPH, randomUUID(), probes, { maxProbes });
+    this.store.setSetting('diagnosticState', JSON.stringify(state));
+    return this.getDiagnostic();
+  }
+
+  async submitDiagnosticResult(
+    probeId: string,
+    outcome: ProbeOutcome,
+    assistance: AssistanceLevel,
+  ): Promise<DiagnosticInfo> {
+    const state = this.readDiagnosticState();
+    if (!state) throw new Error('Start a diagnostic before submitting a result.');
+    const updated = recordResult(state, {
+      probeId,
+      outcome,
+      assistance,
+      answeredAt: this.now().toISOString(),
+    });
+    const evidence = toEvidence(updated).at(-1);
+    if (!evidence) throw new Error('The diagnostic result did not produce an evidence observation.');
+    const ledger = this.store.getEvidenceLedger();
+    if (!ledger.observations.some((item) => item.id === evidence.id)) {
+      this.store.appendEvidenceBatch([evidence]);
+    }
+    this.store.setSetting('diagnosticState', JSON.stringify(updated));
+    return this.getDiagnostic();
+  }
+
+  async cancelDiagnostic(): Promise<DiagnosticInfo> {
+    this.store.setSetting('diagnosticState', '');
+    return this.getDiagnostic();
   }
 
   async listProblems(): Promise<ProblemSummary[]> {

@@ -61,7 +61,7 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('how a later step depends on it');
     expect(prompt).toContain('Then require a blank-page reconstruction');
     expect(prompt).toContain('distinct transfer exercise');
-    expect(prompt).toContain('Do not treat watching the proof as mastery');
+    expect(prompt).toContain('Do not treat watching or reconstructing a displayed proof as mastery');
   });
 
   it('reviews blank-page reconstruction as retrieval practice, not independent mastery evidence', () => {

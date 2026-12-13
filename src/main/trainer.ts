@@ -598,6 +598,7 @@ export class Trainer {
       rng: seeded(`${date}:${problems.length}`),
       attemptedToday: new Set(),
       labelFor: (id) => this.techniqueLabel(id),
+      learnerEvidence: this.store.getEvidenceLedger(),
     });
     let queue: QueueItem[] = candidateOnly ? portfolio.queue.map((item) => {
       const problem = this.store.getProblem(item.problemId);

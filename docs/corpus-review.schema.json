@@ -641,6 +641,45 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "solution": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solutionLocator": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "solution": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solutionLocator": {
+                "type": "null"
+              }
+            }
+          }
         }
       ]
     },

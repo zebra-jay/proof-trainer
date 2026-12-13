@@ -116,6 +116,9 @@ const VALID_DIMENSIONS = new Set<CapabilityDimension>([
 const VALID_KINDS = new Set<EvidenceKind>(['exposure', 'assisted', 'independent', 'retained', 'transfer']);
 const VALID_OUTCOMES = new Set<EvidenceOutcome>(['success', 'partial', 'failure', 'observed']);
 const VALID_ASSISTANCE = new Set<AssistanceLevel>(['none', 'hint', 'worked_example', 'solution', 'not_recorded']);
+const SUCCESS_QUALITY_THRESHOLD = 0.7;
+const SUCCESS_CONFIDENCE_THRESHOLD = 0.5;
+
 const VALID_SOURCES = new Set<EvidenceSourceKind>([
   'problem_attempt', 'diagnostic', 'delayed_review', 'transfer_task',
   'tutor_observation', 'external_assessment', 'learner_report',
@@ -198,7 +201,10 @@ export function summarizeCapability(
     .slice()
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id));
 
-  const successful = (item: LearnerEvidence) => item.outcome === 'success' && (item.quality ?? 0) >= 0.7;
+  const successful = (item: LearnerEvidence) =>
+    item.outcome === 'success' &&
+    (item.quality ?? 0) >= SUCCESS_QUALITY_THRESHOLD &&
+    item.confidence >= SUCCESS_CONFIDENCE_THRESHOLD;
   const independentAttempts = observations.filter((item) => item.kind === 'independent');
   const independent = independentAttempts.filter(successful);
   const retainedAttempts = observations.filter((item) => item.kind === 'retained');

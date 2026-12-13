@@ -403,7 +403,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       reasons.push(`Helpful soft prerequisites not yet demonstrated (not blocking): ${labels.slice(0, 3).join(', ')}`);
     }
     if (prerequisiteInfo.unclassified.length > 0) {
-      reasons.push(`Unclassified legacy prerequisite labels (not gates): ${prerequisiteInfo.unclassified.slice(0, 3).join(', ')}`);
+      reasons.push(`Unclassified legacy prerequisite labels (not used as gates): ${prerequisiteInfo.unclassified.slice(0, 3).join(', ')}`);
     }
 
     const summary = best.weakHits > 0

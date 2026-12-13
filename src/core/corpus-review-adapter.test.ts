@@ -209,6 +209,17 @@ describe('corpus-review adapter', () => {
     expect(projectCorpusReviewDocument(instructor)[0].admission.status).toBe('candidate');
   });
 
+  it('blocks restricted solution sources and rejects locators without a solution', () => {
+    const restrictedSolution = document();
+    restrictedSolution.problems[0].solutionSource!.permissionStatus = 'restricted';
+    expect(projectCorpusReviewDocument(restrictedSolution)[0].admission.status).toBe('blocked');
+
+    const noSolutionWithLocator = document();
+    noSolutionWithLocator.problems[0].solution = null;
+    noSolutionWithLocator.problems[0].solutionSource = null;
+    expect(() => projectCorpusReviewDocument(noSolutionWithLocator)).toThrow(/solutionLocator must be null/);
+  });
+
   it('requires source identity when a solution is supplied and human evidence when verified', () => {
     const missingSource = document();
     missingSource.problems[0].solutionSource = null;

@@ -70,6 +70,8 @@ describe('proof-architecture tutoring integration', () => {
   });
 
   it('asks the judge to report the narrowest reasoning bottleneck, not style preferences', () => {
+    expect(JUDGE_SYSTEM).toContain('holds\" is true only if the whole proof is correct');
+    expect(JUDGE_SYSTEM).toContain('error_type\" is null when it holds');
     expect(JUDGE_SYSTEM).toContain('first load-bearing gap');
     expect(JUDGE_SYSTEM).toContain('Do not confuse notation/style preferences');
   });

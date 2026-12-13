@@ -124,6 +124,40 @@ describe('multidimensional problem profile vector', () => {
     expect(vector.concretePrerequisites.value?.[0].nodeId).not.toBe(vector.softPrerequisites.value?.[0].nodeId);
   });
 
+  it('checks prerequisite IDs against the supplied canonical graph vocabulary', () => {
+    const vector = emptyProblemProfileVector();
+    vector.concretePrerequisites = {
+      value: [{ nodeId: 'not-in-graph', confidence: 0.8, rationale: 'Estimated.' }],
+      confidence: 0.8,
+      source: 'model_estimate',
+      rationale: 'Estimated edge.',
+    };
+    expect(validateProblemProfileVector(vector).some((issue) => issue.message.includes('Unknown canonical node ID'))).toBe(false);
+    expect(validateProblemProfileVector(vector, new Set(['group_axioms'])).some((issue) => issue.message.includes('Unknown canonical node ID'))).toBe(true);
+  });
+
+  it('rejects the same prerequisite being classified as both concrete and soft', () => {
+    const vector = emptyProblemProfileVector();
+    vector.concretePrerequisites = {
+      value: [{ nodeId: 'group_axioms', confidence: 0.9, rationale: 'Required.' }],
+      confidence: 0.9, source: 'human_review', rationale: 'Reviewed.',
+    };
+    vector.softPrerequisites = {
+      value: [{ nodeId: 'group_axioms', confidence: 0.6, rationale: 'Helpful.' }],
+      confidence: 0.6, source: 'model_estimate', rationale: 'Estimated.',
+    };
+    expect(validateProblemProfileVector(vector).some((issue) => issue.message.includes('cannot be both concrete and soft'))).toBe(true);
+  });
+
+  it('rejects unsupported argument-type identifiers', () => {
+    const vector = emptyProblemProfileVector();
+    vector.argumentTypes = {
+      value: ['made_up_method'] as never,
+      confidence: 0.8, source: 'model_estimate', rationale: 'Bad import.',
+    };
+    expect(validateProblemProfileVector(vector).some((issue) => issue.path === 'argumentTypes')).toBe(true);
+  });
+
   it('validates labels without treating them as canonical concept IDs', () => {
     const vector = emptyProblemProfileVector();
     vector.legacyPrerequisiteLabels = {

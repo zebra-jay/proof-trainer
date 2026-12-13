@@ -130,7 +130,7 @@ export interface CorpusReviewProblem {
 
 export interface CorpusReviewDocument {
   format: 'proof-trainer-corpus-review';
-  version: 1;
+  version: 1 | 2;
   source: CorpusReviewSource;
   contextSources?: CorpusReviewContextSource[];
   reviewRun: {
@@ -408,7 +408,7 @@ function validateIndependentVerification(value: unknown, path: string): CorpusRe
   };
 }
 
-function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
+function validateProblem(problem: unknown, index: number, schemaVersion: 1 | 2): CorpusReviewProblem {
   const path = `problems[${index}]`;
   if (!isRecord(problem)) throw new Error(`${path} must be an object.`);
   const profile = problem.profile;
@@ -422,8 +422,15 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
   const solutionLocator = problem.solutionLocator;
   if (solutionLocator !== null && typeof solutionLocator !== 'string') throw new Error(`${path}.solutionLocator must be text or null.`);
   const solutionLocatorValue = solutionLocator as string | null;
-  const solutionSource = validateSolutionSource(problem.solutionSource, solution as string | null, solutionLocatorValue, `${path}.solutionSource`);
-  const independentVerification = validateIndependentVerification(problem.independentVerification, `${path}.independentVerification`);
+  const solutionSource = schemaVersion === 1 && problem.solutionSource === undefined
+    ? null
+    : validateSolutionSource(problem.solutionSource, solution as string | null, solutionLocatorValue, `${path}.solutionSource`);
+  const independentVerification = schemaVersion === 1 && problem.independentVerification === undefined
+    ? {
+        status: 'not_reviewed', verifierKind: 'none', verifier: null, verifiedAt: null,
+        method: 'none', evidenceRefs: [], note: 'Legacy v1 record; independent verification was not recorded.',
+      } as CorpusReviewIndependentVerification
+    : validateIndependentVerification(problem.independentVerification, `${path}.independentVerification`);
   const assessment = problem.solutionAssessment;
   if (!isRecord(assessment)) throw new Error(`${path}.solutionAssessment must be an object.`);
   const statuses = ['not_assessed', 'appears_valid', 'possible_gap', 'incorrect', 'unclear'];
@@ -484,9 +491,10 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
 }
 
 export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocument {
-  if (!isRecord(input) || input.format !== 'proof-trainer-corpus-review' || input.version !== 1) {
+  if (!isRecord(input) || input.format !== 'proof-trainer-corpus-review' || (input.version !== 1 && input.version !== 2)) {
     throw new Error('Unsupported corpus-review format or version.');
   }
+  const schemaVersion = input.version as 1 | 2;
   if (!isRecord(input.source)) throw new Error('source must be an object.');
   const source = input.source;
   const rights = ['public_domain', 'open_license', 'permission_granted', 'user_owned', 'unknown', 'restricted'];
@@ -521,7 +529,7 @@ export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocume
   if (!Array.isArray(input.problems) || input.problems.length < 1 || input.problems.length > 200) {
     throw new Error('problems must contain between 1 and 200 items.');
   }
-  const problems = input.problems.map(validateProblem);
+  const problems = input.problems.map((problem, index) => validateProblem(problem, index, schemaVersion));
   const ids = new Set<string>();
   for (const problem of problems) {
     if (ids.has(problem.problemId)) throw new Error(`Duplicate problemId: ${problem.problemId}.`);
@@ -540,7 +548,7 @@ export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocume
       purpose: requireText(raw.purpose, `contextSources[${index}].purpose`),
     };
   }) : [];
-  return { format: 'proof-trainer-corpus-review', version: 1, source: sourceValue, contextSources, reviewRun, problems };
+  return { format: 'proof-trainer-corpus-review', version: schemaVersion, source: sourceValue, contextSources, reviewRun, problems };
 }
 
 export function projectCorpusReviewDocument(input: unknown): CorpusReviewProjection[] {

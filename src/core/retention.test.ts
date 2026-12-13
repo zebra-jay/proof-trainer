@@ -168,6 +168,35 @@ describe('transfer needs and planning', () => {
   });
 });
 
+  it('never selects tasks marked ineligible by prerequisite or corpus gating', () => {
+    const tasks = [
+      task('c1', ['cosets'], 'T-A'),
+      task('c2', ['cosets'], 'T-A'),
+      { ...task('blocked', ['cosets'], 'T-B'), eligible: false },
+      { ...task('ready', ['cosets'], 'T-C'), eligible: true },
+    ];
+    expect(selectColdTask(l, 'cosets', 'execution', tasks).task?.id).toBe('ready');
+    expect(selectTransferTask(l, g, 'cosets', 'execution', 'near', tasks).task?.id).toBe('ready');
+  });
+
+  it('blocks transfer when prior task template history or the new task group is unknown', () => {
+    const missingPrior = [
+      task('c1', ['cosets']),
+      task('c2', ['cosets'], 'T-A'),
+      task('new', ['cosets'], 'T-B'),
+    ];
+    const blocked = selectTransferTask(l, g, 'cosets', 'execution', 'near', missingPrior);
+    expect(blocked.task).toBeNull();
+    expect(blocked.reasons[0]).toMatch(/earlier tasks lack/);
+
+    const noNewGroup = [
+      task('c1', ['cosets'], 'T-A'),
+      task('c2', ['cosets'], 'T-A'),
+      task('new', ['cosets']),
+    ];
+    expect(selectTransferTask(l, g, 'cosets', 'execution', 'near', noNewGroup).task).toBeNull();
+  });
+
 describe('evidence construction and downgrades', () => {
   const base = ledgerOf(
     ev({ kind: 'independent', taskId: 'c1', occurredAt: D(0) }),
@@ -210,6 +239,22 @@ describe('evidence construction and downgrades', () => {
     const ok = buildAssessmentEvidence(base, pool, out({ intended: 'transfer', task: pool[2], scope: 'far' }));
     expect(ok.evidence.kind).toBe('transfer');
     expect(ok.evidence.provenance.note).toBe('scope=far');
+  });
+
+  it('downgrades transfer when reviewed template identity is missing', () => {
+    const newTask = task('fresh-without-template', ['cosets']);
+    const result = buildAssessmentEvidence(base, [...pool, newTask], out({
+      intended: 'transfer', task: newTask,
+    }));
+    expect(result.evidence.kind).toBe('independent');
+    expect(result.reasons[0]).toMatch(/explicit reviewed template-group/);
+
+    const priorWithoutGroup = [task('c1', ['cosets']), task('c2', ['cosets']), task('fresh', ['cosets'], 'T-new')];
+    const blocked = buildAssessmentEvidence(base, priorWithoutGroup, out({
+      intended: 'transfer', task: priorWithoutGroup[2],
+    }));
+    expect(blocked.evidence.kind).toBe('independent');
+    expect(blocked.reasons[0]).toMatch(/Earlier tasks lack/);
   });
 
   it('first attempt with no prior practice is not retention', () => {

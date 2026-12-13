@@ -382,6 +382,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     const best = scored[0];
     const topics = recordCoverage(best.p, best.fmt);
     const primaryLabel = labelFor(primary(best.p));
+    const prerequisiteInfo = prerequisiteStatus(best.p, corpusIndex, mastery, graph, labelFor);
 
     const reasons: string[] = [];
     if (best.weakHits > 0) reasons.push(`Reinforces weaker skill area (${primaryLabel})`);
@@ -389,7 +390,14 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     if (best.addsTopic) reasons.push(`Broadens topic mix: ${primaryLabel}`);
     if (best.addsFormat) reasons.push(`Adds exercise format: ${formatLabel(best.fmt)}`);
     if (reasons.length === 0) reasons.push(`Matches current level (${level(primary(best.p))}/5) in ${primaryLabel}`);
-    reasons.push('Prerequisites met');
+    reasons.push('All resolvable hard prerequisites are met');
+    if (prerequisiteInfo.unresolved.length > 0) {
+      reasons.push(`Unresolved prerequisite labels (not used as gates): ${prerequisiteInfo.unresolved.slice(0, 3).join(', ')}`);
+    }
+    if (prerequisiteInfo.unavailable.length > 0) {
+      const labels = prerequisiteInfo.unavailable.map((id) => graph.nodes.get(id)?.label ?? id);
+      reasons.push(`Prerequisites not covered by another corpus exercise (not blocking): ${labels.slice(0, 3).join(', ')}`);
+    }
 
     const summary = best.weakHits > 0
       ? `Targets weaker skill (${primaryLabel}) via ${formatLabel(best.fmt)}.`

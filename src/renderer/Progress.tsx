@@ -91,7 +91,7 @@ export function Progress({ today }: { today: TodayInfo | null }) {
         </div>
       ) : (
         <>
-          <p className="sub">{items.length} observed capability{items.length === 1 ? '' : 'ies'}</p>
+          <p className="sub">{items.length === 1 ? '1 observed capability' : `${items.length} observed capabilities`}</p>
           {items.map((item) => <CapabilityCard key={item.nodeId + ':' + item.dimension} item={item} />)}
         </>
       )}

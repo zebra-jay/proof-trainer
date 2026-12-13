@@ -61,7 +61,7 @@ function normalizeLabels(value: unknown, field: string): string[] {
     const label = raw.trim().replace(/\\s+/g, ' ');
     if (!label) continue;
     if (label.length > 80) throw new Error(`${field} labels must be at most 80 characters.`);
-    const key = label.toLocaleLowerCase();
+    const key = label.toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
       result.push(label);

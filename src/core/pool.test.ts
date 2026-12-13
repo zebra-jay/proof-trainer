@@ -262,11 +262,11 @@ describe('canonical graph prerequisite integration', () => {
     [{ from: 'foundation', to: 'advanced' }],
   );
 
-  const prof = (skills: string[], prerequisites: string[] = []) => ({
+  const prof = (skills: string[], prerequisites: string[] = []): NonNullable<Problem['profile']> => ({
     difficulty: 30,
     solutionSteps: 3,
     solutionWords: 40,
-    argumentTypes: ['direct'] as const,
+    argumentTypes: ['direct'],
     theorems: [],
     skills,
     prerequisites,

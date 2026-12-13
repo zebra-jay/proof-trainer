@@ -189,6 +189,7 @@ function Working(props: { attempt: AttemptView; busy: boolean; onSend: (t: strin
 
 function WorkedExample(props: { attempt: AttemptView; busy: boolean; onSend: (t: string) => void; onDone: () => void }) {
   const [msg, setMsg] = useState('');
+  const [reconstruction, setReconstruction] = useState('');
   return (
     <>
       <div className="card">
@@ -208,6 +209,16 @@ function WorkedExample(props: { attempt: AttemptView; busy: boolean; onSend: (t:
             <div className="row">
               <input className="grow" value={msg} placeholder="Predict the next step, or ask about this one" onChange={(e) => setMsg(e.target.value)} />
               <button className="btn" disabled={props.busy || !msg.trim()} onClick={() => { props.onSend(msg); setMsg(''); }}>Send</button>
+            </div>
+            <div style={{ borderTop: '1px solid var(--line)', marginTop: 14, paddingTop: 14 }}>
+              <strong>Reconstruct the proof without looking</strong>
+              <p className="sub">Write the argument from a blank page, including the purpose of its key intermediate claims. This is retrieval practice, not a mastery assessment.</p>
+              <textarea style={{ minHeight: 180 }} value={reconstruction} onChange={(e) => setReconstruction(e.target.value)}
+                placeholder="State the goal, central idea, load-bearing claims, and how they combine…" />
+              <button className="btn" style={{ marginTop: 10 }} disabled={props.busy || !props.attempt.referenceSolution || !reconstruction.trim()}
+                onClick={() => props.onSend(`Please review my blank-page reconstruction against the author reference proof. Do not replace it with a complete proof. Identify what I preserved, the most consequential missing or invalid load-bearing dependency, why it matters, and ask one focused repair question. Distinguish central insight from routine details. This is retrieval practice in a worked-example session, not an independent attempt and not mastery evidence.\n\nMy reconstruction:\n${reconstruction}`)}>
+                Review my reconstruction
+              </button>
             </div>
           </>
         ) : <span className="sub">{props.attempt.referenceSolution ? 'The source proof is available offline. Guided AI exposition requires the tutor connection.' : 'No reference solution is available; review your previous attempt.'}</span>}

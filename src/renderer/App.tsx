@@ -8,8 +8,9 @@ import { Session } from './Session';
 import { Slices } from './Slices';
 import { Progress } from './Progress';
 import { Diagnostic } from './Diagnostic';
+import { Topics } from './Topics';
 
-type Tab = 'today' | 'diagnostic' | 'progress' | 'library' | 'import' | 'slices' | 'settings';
+type Tab = 'today' | 'topics' | 'diagnostic' | 'progress' | 'library' | 'import' | 'slices' | 'settings';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
@@ -53,7 +54,7 @@ export function App() {
     <div className="app">
       <div className="nav">
         <span className="brand">Proof Trainer</span>
-        {(['today', 'diagnostic', 'progress', 'library', 'import', 'slices', 'settings'] as Tab[]).map((t) => (
+        {(['today', 'topics', 'diagnostic', 'progress', 'library', 'import', 'slices', 'settings'] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -63,6 +64,7 @@ export function App() {
         <div className="wrap">
           {error && <div className="err">{error}</div>}
           {tab === 'today' && <Today today={today} settings={settings} onStart={() => setSession(true)} goTo={setTab} />}
+          {tab === 'topics' && <Topics today={today} onNavigate={setTab} onRefresh={refresh} />}
           {tab === 'diagnostic' && <Diagnostic />}
           {tab === 'progress' && <Progress today={today} />}
           {tab === 'library' && <Library onChange={refresh} />}

@@ -1,6 +1,6 @@
 # Proof Trainer
 
-A local desktop Socratic tutor for proof-based math. It decides what you practice today, how much, and when to stop; you do the work. Problems come from real textbooks you add; spaced repetition (FSRS) brings them back.
+A local-first Socratic tutor for proof-based math, available as a desktop app or a private browser app served from your own computer. It decides what you practice today, how much, and when to stop; you do the work. Problems come from real textbooks you add; spaced repetition (FSRS) brings them back.
 
 Status: offline-first practice, five subject curricula, custom subjects, profiled JSON imports and the three-slice lifecycle are implemented. Full design in [SPEC.md](SPEC.md).
 
@@ -20,7 +20,7 @@ Status: offline-first practice, five subject curricula, custom subjects, profile
 - Misses come back as worked examples. Two misses of the same kind in a day switch the rest of the day to worked examples.
 - Per-technique ladder that keeps your no-hint success in the 50-85% band.
 
-## Not built yet
+## Private local web mode\n\nThe web mode runs only on your own computer and binds to `127.0.0.1`; it does not create an account, expose a hosted service, or require a cloud database. It uses the same local SQLite data directory as the desktop app (`~/.proof-trainer/proof-trainer.db`).\n\nRequirements: Node.js 22 or newer and the native `better-sqlite3` dependency installed for your platform. From the repository directory, run:\n\n```\nnpm install\nnpm run start:web\n```\n\nThen open `http://127.0.0.1:4179`. To enable AI tutoring and automated grading, set `ANTHROPIC_API_KEY` in the environment before starting the server. For example, in PowerShell: `$env:ANTHROPIC_API_KEY=\"your-key\"; npm run start:web`. The key is read by the local server and is not stored in browser settings. Without it, offline practice, hints, self-grading and review scheduling remain available.\n\nThe browser build supports the existing JSON problem-pack import. The desktop PDF picker and PDF extraction flow are not yet available in web mode; browser file upload is a separate follow-up. Keep the server bound to loopback and do not expose port 4179 to a network.\n\nTo build without immediately starting the server, run `npm run build:web`. The existing `npm start` and packaged Electron build remain unchanged.\n\n## Not built yet
 
 Prerequisite-aware scheduling, measured difficulty calibration, fading, weekly cold test, tutor-written reference solutions for problems without book solutions, and coding quota. Without an API key the app still runs; the tutor and automated verdicts are offline, but local hints, self-grading and spaced repetition continue to work.
 

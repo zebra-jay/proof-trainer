@@ -14,7 +14,10 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.json --noEmit",
-    "dist": "npm run build && electron-builder --publish never"
+    "dist": "npm run build && electron-builder --publish never",
+    "build:renderer:web": "vite build --mode web",
+    "build:web": "npm run build:renderer:web && esbuild src/web/server.ts --bundle --platform=node --format=cjs --target=node22 --external:better-sqlite3 --outfile=dist/web/server.js",
+    "start:web": "npm run build:web && node dist/web/server.js"
   },
   "build": {
     "appId": "dev.zebrajay.prooftrainer",

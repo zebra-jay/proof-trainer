@@ -392,7 +392,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     if (reasons.length === 0) reasons.push(`Matches current level (${level(primary(best.p))}/5) in ${primaryLabel}`);
     reasons.push('All resolvable hard prerequisites are met');
     if (prerequisiteInfo.unresolved.length > 0) {
-      reasons.push(`Unresolved prerequisite labels (not used as gates): ${prerequisiteInfo.unresolved.slice(0, 3).join(', ')}`);
+      reasons.push(`Unresolved canonical prerequisite IDs (not used as gates): ${prerequisiteInfo.unresolved.slice(0, 3).join(', ')}`);
     }
     if (prerequisiteInfo.unavailable.length > 0) {
       const labels = prerequisiteInfo.unavailable.map((id) => graph.nodes.get(id)?.label ?? id);

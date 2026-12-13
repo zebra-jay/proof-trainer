@@ -120,9 +120,9 @@ describe('scheduled retention and transfer assessments', () => {
 
   it('schedules near transfer on a distinct reviewed template and records transfer evidence', async () => {
     const h = setup();
-    await h.trainer.addProblem(np('transfer-a', { templateGroup: 'subgroup-template-a' }));
-    await h.trainer.addProblem(np('transfer-b', { templateGroup: 'subgroup-template-b' }));
-    await h.trainer.addProblem(np('transfer-c', { templateGroup: 'subgroup-template-c' }));
+    await h.trainer.addProblem(np('transfer-a', { statement: 'Prove that the intersection of two subgroups is a subgroup.', templateGroup: 'subgroup-template-a' }));
+    await h.trainer.addProblem(np('transfer-b', { statement: 'Show that the centralizer of a subset in a group is a subgroup.', templateGroup: 'subgroup-template-b' }));
+    await h.trainer.addProblem(np('transfer-c', { statement: 'Establish that the kernel of a group homomorphism forms a subgroup.', templateGroup: 'subgroup-template-c' }));
 
     const first = await solve(h);
     await h.trainer.finishAttempt(first.a.id, null, false);

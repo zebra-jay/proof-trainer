@@ -1,0 +1,82 @@
+# LLM-assisted corpus extraction and review
+
+## Purpose
+
+Use LLMs as batch extraction and annotation assistants for source material that the user is entitled to process. The goal is a large, varied, source-faithful exercise corpus whose metadata is useful for adaptive teaching—not a pile of vaguely tagged questions or an LLM-authored textbook.
+
+The output is a **provisional review record** conforming to corpus-review.schema.json. It is not currently an app-importable pack. The app's supported import remains problem-import.schema.json, version 1; the v1 importer does not persist the complete multidimensional profile vector.
+
+## What to supply
+
+For each batch, provide (1) problem pages with visible numbering; (2) matching author-solution pages, if available; (3) relevant notes or earlier sections defining terms/theorems; (4) bibliographic metadata; (5) rights status if known; and (6) this guide and the schema. Prefer 5–20 exercises per batch; use smaller batches for dense notation or poor scans. Keep source pages available for spot-checking.
+
+## Required separation of concerns
+
+### Faithful extraction
+
+- Transcribe the statement and all subparts exactly, preserving quantifiers, hypotheses, notation, diagrams/references, and numbering.
+- Transcribe only the solution actually supplied by the source. Match it by exercise identity; do not pair answers by proximity alone.
+- If no author solution is supplied, write null. If a match is ambiguous, record the ambiguity and do not guess.
+- Keep editorial additions, OCR repairs, and normalized notation in separate notes. Never silently alter the source transcription.
+- Cite page/section/exercise locators for both statement and solution.
+- Notes may explain a definition or theorem, but do not convert expository paragraphs into fabricated exercises.
+
+### Mathematical review
+
+For each supplied author solution, assess whether it appears to prove the exact statement: check hypotheses, quantifiers, domains, edge cases, invoked theorems, intermediate claims, gaps, false assertions, hidden assumptions, and statement/solution mismatch. Use not_assessed, appears_valid, possible_gap, incorrect, or unclear. Identify the exact step/claim at issue. An LLM assessment is a review flag, not verification; a second model's agreement is still model evidence.
+
+### Pedagogical profiling (grade the problem, not the learner)
+
+Every field is independent. Return null when unsupported. Use 0–1 confidence per estimate, with rationale and evidence references.
+
+| Dimension | What to estimate |
+|---|---|
+| Overall difficulty | 0–100 rough summary only |
+| Argument count | Meaningful claims/subarguments, not written lines |
+| Reasoning depth | Length/dependency depth of the reasoning chain |
+| Concrete prerequisites | Facts/definitions/theorems genuinely needed before attempting |
+| Soft prerequisites | Helpful familiarity or intuition; never hard gates |
+| Abstraction | 0 concrete to 1 highly abstract |
+| Strategic demand | 0 routine method is explicit to 1 major independent insight/choice |
+| Technical demand | 0 little manipulation to 1 substantial symbolic/computational work |
+| Proof complexity | 0 simple local obligation to 1 many interacting logical obligations |
+| Estimated effort | Plausible minutes for a prepared learner; context-dependent |
+| Transfer potential | 0 narrow template to 1 rich reusable structure; hypothesis only |
+| Argument types | Relevant proof forms, possibly several |
+| Exercise format | Cognitive action requested, independent of topic/difficulty |
+
+A theorem named in a solution is not automatically a prerequisite. Distinguish facts needed before starting from facts introduced or proved within the solution. Estimate strategic demand separately from technical demand. Do not infer profile axes from solution length or the source's chapter order.
+
+### Topic and skill mapping
+
+Preserve source vocabulary and propose multiple topic, concept, theorem, skill, and technique labels. Keep techniques orthogonal to subject topics. Do not force one primary technique, invent canonical graph IDs, or turn taxonomy labels/chapter order/co-occurrence into prerequisite edges. Keep candidate labels as free text until reviewed mapping. Candidate duplicates must not be merged automatically.
+
+### Teaching metadata
+
+Optionally draft the central idea, proof goal/subgoal/dependency map, key insight, reusable tool, recognition cue, common traps, and short just-in-time concept note. These are generated pedagogical artifacts, not author text. Do not put them in the author solution. Avoid a long lecture for every exercise.
+
+## Review and admission
+
+Extraction, mathematical correctness, rights, and profile quality are separate review axes. Model-reviewed does not imply human-reviewed, verified, or qualified. A model may not set independent verification to verified. A second LLM is not automatically an independent verifier. The qualified core still requires an author-provided solution for the exact exercise, supported rights, and separate independent verification. Missing-solution or rights-unclear items may be retained as candidate-only material, but must not be represented as qualified-core exercises.
+
+## Recommended workflow
+
+1. Extraction pass: transcribe statements/solutions and locators; defer grading if OCR/identity is uncertain.
+2. Profiling pass: estimate separate demands, labels, format, and proof-architecture notes.
+3. Adversarial review pass: separately challenge transcription, solution correspondence, and proof validity.
+4. Human spot-check: compare source pages; inspect all core candidates and all flagged/low-confidence cases.
+5. Deduplication/mapping: review duplicates and canonical labels; do not merge variants or create hard edges automatically.
+6. Admission: route only records passing provenance/rights/verification rules to the qualified core.
+7. Calibration: compare estimates with expert-reviewed examples and learner outcomes; do not optimize for balanced percentile ranks.
+
+## Prompt template
+
+Attach the problem pages, answer pages, contextual notes, and corpus-review.schema.json. Then ask:
+
+> You are preparing a source-faithful corpus review for Proof Trainer, an adaptive mathematical proof tutor. Return JSON only conforming exactly to corpus-review.schema.json. Treat exercise pages as the only source of statements, answer pages as the only source of author solutions, and notes/earlier chapters only as mathematical context. Transcribe every requested exercise and subpart faithfully, preserving notation, quantifiers, assumptions, numbering, and diagrams/references. Include page/section/exercise locators. If an author solution is absent or cannot be matched unambiguously, use null and explain the ambiguity; never invent a solution or silently repair OCR.
+>
+> For every exercise, propose a profile across each separate dimension. Estimate the work a prepared learner must do, not merely the number of words/lines in the solution. Give each estimate its own confidence, rationale, and evidence references. Use null when uncertain. Distinguish concrete from soft prerequisites, and prerequisites from concepts introduced or used only during the solution. Preserve source labels; do not invent canonical graph IDs or prerequisite edges.
+>
+> Assess whether each supplied author solution appears to prove the exact statement. Identify unsupported steps, hidden assumptions, missing cases, or mismatches. This is model review only: never mark independent verification, human review, or qualified-core admission complete. Keep model-generated proof maps, hints, recognition cues, and notes separate from the author solution.
+>
+> Do not create exercises from expository notes, optimize for a target difficulty distribution, or force a single topic/technique. Return only schema-valid JSON; include uncertainty rather than guessing.

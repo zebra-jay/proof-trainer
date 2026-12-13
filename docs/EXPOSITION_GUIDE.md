@@ -45,3 +45,10 @@ A useful exposition makes the argument's structure visible. It does not turn eve
 The worked-example tutor prompt now requests this style of exposition, and the worked-example screen exposes an explicit **Explain the proof** action. The source solution remains separately displayed. Tutor commentary is delivered through the existing chat and attempt history.
 
 This is an on-demand first step, not yet a precomputed, persisted, human-reviewed exposition catalogue. Such a catalogue should only be added if real usage shows that repeated generation is too slow or inconsistent; generated explanations would still need provenance and review status.
+
+
+## Exposition created during corpus review
+
+When an LLM processes a source, it may also draft a proof map, central-idea explanation, subgoal structure, or recognition cue. Store these as generated pedagogical commentary with model and source references, never inside the author's solution field. A generated exposition may clarify a compressed step, but it cannot upgrade the source solution's verification status. If the source has a genuine gap, the exposition must report it rather than silently repair it.
+
+The corpus should not require a bespoke lecture for every problem. Capture concise reusable teaching metadata where genuinely helpful; generate learner-specific explanation on demand from the source solution and the learner's actual attempt. A generated proof map is not a substitute for interactive tutoring or independent reconstruction.

@@ -177,3 +177,14 @@ Useful measures include:
 A learner imports a substantial abstract algebra problem bank. They have no assumed prior algebra knowledge. Proof Trainer profiles the corpus, constructs a reviewable prerequisite graph, and diagnoses a reachable starting point. It then guides the learner through problems in a coherent sequence, introducing only the minimum theory required. As the learner improves, it selects more demanding problems and checks transfer and retention. At every step, it can explain which skills a problem requires, why it is appropriate now, what evidence of mastery the learner has shown, and which gaps remain.
 
 This vision supersedes any interpretation of Proof Trainer as primarily a spaced-repetition queue for pre-tagged exercises.
+
+
+## LLM-assisted corpus production
+
+The scalable authoring workflow is **source material → faithful extraction → provisional mathematical/pedagogical review → human correction → qualified corpus admission**.
+
+LLMs are useful for batch transcription, matching numbered exercises to answer sections, proposing topic/skill/theorem labels, estimating the separate problem-demand axes, and flagging suspicious solutions or OCR ambiguity. Every proposal must retain per-field confidence, rationale, and source references. Unknown values stay unknown. Models must not silently repair source text, invent missing author solutions, turn notes into fabricated exercises, or promote their own output to verified truth.
+
+The model's grading is a structured estimate of what a problem demands, not a grade of the learner and not an authoritative difficulty label. Calibrate these estimates later against reviewed examples and actual learner outcomes. Keep author solution, independent verification, AI-generated assistance, and learner evidence as separate records.
+
+See docs/LLM_CORPUS_REVIEW.md for the batch workflow and docs/corpus-review.schema.json for its intake contract. The intake format is not currently accepted by the app's v1 importer; reviewed records need an explicit, tested adapter before direct import.

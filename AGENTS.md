@@ -6,7 +6,7 @@
 > **Canonical product specification:** [GitHub issue #10 — Problem-first adaptive tutor](https://github.com/zebra-jay/proof-trainer/issues/10)  
 > **Varied-practice specification:** [GitHub issue #12](https://github.com/zebra-jay/proof-trainer/issues/12)
 
-**Last repository snapshot recorded:** 2026-12-13. This snapshot is a starting point, not a substitute for checking the live repository, open PRs, CI, and registry before acting.
+**Last repository snapshot recorded:** 2026-12-13 (PT-40 corpus-review contract branch based on main @ 5de8f67055dabded627bcd45a22755daacee379e; refresh after merge). This snapshot is a starting point, not a substitute for checking the live repository, open PRs, CI, and registry before acting.
 
 ---
 
@@ -396,3 +396,20 @@ If you are an LLM or coding agent newly assigned to Proof Trainer:
 8. Never treat a design document, taxonomy entry, model-generated profile, or unverified solution as ground truth.
 
 **The goal is not to maximize commits or features. The goal is to build a reliable, evidence-based proof tutor that teaches through a large and varied body of problems.**
+
+
+## 8. Corpus extraction and review contract (PT-40)
+
+The tracked tools/corpus/ directory contains scripts, not the source books, extracted problem records, or solved corpus data. Do not claim to have reviewed individual exercises unless the actual source pages and records are available. The corpus tooling is exploratory: assemble.py uses regex-based format classification and hard-coded chapter/topic/prerequisite/technique mappings; build_ordered.ts derives a weighted percentile ordering from six proxies (prerequisite depth/breadth, statement length plus quantifier count, solution word count, format heuristic, and coarse area rank). That composite is not a validated pedagogical difficulty measure and must not be treated as ground truth.
+
+For new LLM-assisted corpus work, follow docs/LLM_CORPUS_REVIEW.md and validate against docs/corpus-review.schema.json. The review format is an intake/audit artifact, not the currently supported v1 import format. Keep extraction fidelity, mathematical review, pedagogical profiling, rights, and independent verification as separate concerns.
+
+Non-negotiable boundaries:
+- Preserve source statements and author solutions faithfully, with separate source locators. Never silently repair OCR or mathematical content.
+- A missing/unclear author solution remains missing/unclear. Model-generated solutions and exposition are assistance, not author solutions.
+- Every profile dimension has its own value (or null), confidence, rationale, and evidence references. Do not replace unknowns with a global score.
+- LLM review is provisional. A model must not mark a problem human-verified or independently verified merely because it generated a second solution or asked another model.
+- Keep concept/skill/prerequisite labels as candidate labels until mapped to canonical graph IDs through reviewed mapping. A topic taxonomy is not a prerequisite graph.
+- Do not admit copyrighted text/solutions to the qualified core without a supported rights basis. Bibliographic citation alone is not permission.
+- Notes may ground definitions, theorem statements, and candidate prerequisites, but must not be converted into fabricated exercises. Preserve notes as context sources and distinguish them from problem/solution sources.
+- Do not edit importer/runtime files as part of PT-40. Coordinate with the repository owner about the reported local whole-book importer patch before any ingestion-code changes.

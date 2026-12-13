@@ -1,215 +1,75 @@
-# Proof Trainer — v1 Spec
+# Proof Trainer — Product and implementation specification
 
-A local desktop app that acts as a Socratic personal trainer for proof-based
-math. The user supplies textbooks. The app decides what to practice, how much,
-and when to stop. The user supplies the effort; the app owns the upskilling.
+## Product
 
-First subject: abstract algebra. Everything is built subject-agnostic.
+Proof Trainer is an adaptive, problem-centred mathematical apprenticeship. It uses a large, varied corpus of real exercises to help a learner develop mathematical maturity from an uneven starting point.
 
-## Goals
+**Problems are the curriculum; theory is introduced just in time.** This does not mean withholding exposition or making the learner rediscover every standard result. It means presenting meaningful problems, diagnosing the actual obstacle, teaching reusable mathematical tools when useful, explaining proof architecture, and returning the learner to independent work.
 
-- Replace the three things a good course provides: order (what next), hard
-  problems with pacing, and feedback on wrong attempts.
-- Take problems from real textbooks, not generated ones.
-- Never let the user open more material than they can retain.
-- Make practice non-mindless: interleaved, with technique selection as an
-  explicit step.
+This is not a fixed textbook course, a contest-preparation sheet, a lecture generator, or a random problem stream. Books are sources and provenance, not curriculum order. Topics remain flexible and may include analysis, algebra, discrete mathematics, graph theory, number theory, combinatorics, topology, and other areas according to learner interest and corpus quality.
 
-## Non-goals for v1
+## Learning loop
 
-- No hosting, accounts, or multi-user support.
-- No LeetCode judge. Coding practice is a daily quota the app schedules; the
-  user logs hit/miss. (A real item type can come later.)
-- No Lean integration. Revisit after v1 is in daily use.
-- No lectures, videos, or notes generation.
+1. Ingest exercises and source solutions from books, notes, and structured sources.
+2. Preserve exact source identity, statement/solution locations, rights, and extraction uncertainty.
+3. Profile problems across independent demand dimensions and propose concept/prerequisite mappings.
+4. Review and admit qualified exercises; do not turn model guesses into canonical truth.
+5. Diagnose the learner's existing knowledge and proof capabilities.
+6. Select a reachable problem for a clear pedagogical reason.
+7. Ask the learner to parse, plan, and attempt it before substantial help.
+8. Diagnose the specific bottleneck: knowledge, parsing, recognition, strategy, decomposition, execution, or communication.
+9. Introduce a reusable definition, theorem, construction, or proof tool only when it helps.
+10. Explain the central idea and proof architecture, then fade support and require reconstruction.
+11. Use a distinct transfer problem and delayed cold retrieval to test independent learning.
+12. Update the learner model from observed work, hints, errors, retention, and transfer.
 
-## Platform and stack (decided)
+## Two separate models
 
-- Electron + React + TypeScript, packaged with electron-builder.
-- Installers for Windows, macOS, and Linux built by GitHub Actions and
-  published as GitHub Releases. The user downloads an installer; no commands.
-- SQLite (better-sqlite3) for all data, stored in the OS user-data directory.
-- ts-fsrs for spaced repetition scheduling.
-- KaTeX for math rendering.
-- Anthropic API for the tutor and import. The user pastes an API key once in
-  Settings; it is stored with Electron safeStorage.
-- Unit tests (vitest) for scheduler, caps, and import parsing, runnable
-  without a GUI.
+### Problem/corpus model
 
-## Core principle: code decides, the LLM talks
+Each problem has multiple inspectable links and demands. Do not force one topic or technique. Preserve topics, concepts, definitions, theorems, skills, techniques, concrete prerequisites, soft prerequisites, exercise format and pedagogical role, argument count, reasoning depth, strategic demand, technical demand, abstraction, proof complexity, estimated effort, transfer potential, source and author-solution provenance, per-field confidence/rationale/evidence, unresolved questions, and duplicate/template relationships.
 
-The scheduler, slice cap, daily budget, hint levels, and mastery updates are
-deterministic code. The LLM never chooses what the user does next. It only
-(a) extracts problems at import, (b) converses Socratically during a problem,
-(c) judges proofs, always against a reference solution.
+Do not collapse these into one opaque difficulty score. A derived score may be used as a soft display/ranking aid, never as a replacement for the underlying dimensions.
 
-The model of the user is stored data (skill states, attempt history, error
-types, pace), not LLM memory. Each tutor call receives a compact summary
-built from that data.
+### Learner model
 
-## Data model
+Track evidence at canonical knowledge-node and capability-dimension level. Distinguish recall, conceptual understanding, recognition, strategy, decomposition, execution, communication, abstraction, independence, retention, transfer, and confidence calibration. Keep preferences separate from demonstrated capability. Exposure, assisted success, cold independent success, and durable mastery are not interchangeable.
 
-- **Book**: title, author, subject, source file path.
-- **Slice**: a section of a book (about 10-20 problems). The unit of
-  ingestion and of the active-material cap. States: queued, active, stable,
-  retired.
-- **Problem**: statement (LaTeX), book number, slice, technique tags,
-  book-order difficulty, reference solution (with provenance: book-answer,
-  or tutor-generated), reference-confidence flag.
-- **Technique**: controlled vocabulary per subject (shipped as data). For
-  abstract algebra, e.g. subgroup test, well-definedness, homomorphism /
-  isomorphism construction, orbit-stabilizer and counting, Sylow arguments,
-  quotient constructions, normal subgroup arguments, induction on order,
-  contradiction via cyclic/order arguments, ring ideal arguments.
-- **Attempt**: problem, timestamp, time spent, hint level reached, user plan
-  text, technique named, outcome (miss / partial / hit), error type, tutor
-  verdict, user dispute flag.
-- **SkillState**: per technique: FSRS state, current ladder level (1-5),
-  recent outcomes.
-- **ProblemState**: FSRS state per problem (so solved problems resurface).
+## Exercise repertoire and selection
 
-## Scheduling
+Support fluency drills, definition/theorem recall, concept discrimination, example/non-example/counterexample construction, method selection, proof fragments, proof diagnosis/repair, full proof construction, application, synthesis, and near/far transfer.
 
-- **Daily budget**: user-set minutes (default 60). A session ends when the
-  budget is met or the due queue is empty. Hard stop; the app says so.
-- **Dose is difficulty, not problem count.** Target is roughly 60-80%
-  no-hint success per technique. Below 50% the ladder level drops; above 85%
-  it rises.
-- **Session shape (60 min default)**: about 10 min review of due recall items
-  (definitions, theorems); then 2-3 interleaved proof problems with at most
-  one stretch problem one ladder level up; then a short re-attempt of an
-  earlier miss. At most 3 problems new to the user per session.
-- **Stuck cap**: after about 15-20 minutes without progress (configurable),
-  the app escalates the hint level. Two misses in a row with the same error
-  type end the core block and switch the session to worked-example mode.
-- **Reviews serve siblings**: a review of a problem serves a different
-  problem tagged with the same technique when one exists. The exact problem
-  returns only after a long interval, so the user trains the skill instead of
-  memorizing one proof.
-- **Unlock rule for new techniques**: a technique unlocks only after the
-  current ones have two cold hits on different days at ladder level 3 or
-  above.
-- **Weekly cold test**: a mixed set drawn from the past week, no hints,
-  graded like any other attempt. It is the main measure of progress and it
-  feeds the ladder and calibration.
-- **Queue order**: due reviews first, then ladder-level problems for active
-  techniques, then at most a small amount of new material.
-- **Slice cap**: default 3 active slices across all subjects. A new slice
-  unlocks only when an active slice's techniques pass a stability threshold.
-  The user cannot override the cap in v1.
-- **Ladder**: per technique, level rises after clean hits, drops after misses
-  or hint level 3+, within the success band above. Starting difficulty is a
-  score from the book's tier, the problem's position in its section,
-  starred/hard markers, and the length of its reference solution (a proxy
-  for steps and techniques needed). Measured attempts override the starting
-  score over time. This is how problems from different books (basic to
-  Dixon-level) land on one scale.
-- **Interleaving**: after a technique has been introduced, problems from
-  different techniques are mixed within a session.
-- **Fading**: a new technique starts with a worked example, then a
-  half-completed proof, then a blank problem.
-- **Coding quota**: a configurable daily item ("one LeetCode problem, topic
-  X") the user marks done / not done. Counts toward the daily budget.
+Select a portfolio, not a book sequence or a single difficulty-sorted queue. Balance eligible topics, formats, novelty, prerequisite readiness, current bottlenecks, due retention, transfer, effort, and available time. Repetition must have a reason: diagnosed repair, delayed retrieval, proof reconstruction, or transfer. Prefer different problems and representations; one solved template is not mastery.
 
-## Problem session flow
+Every recommendation should explain why the problem is appropriate now and what capability it is intended to exercise or assess. When metadata is uncertain, expose the uncertainty and avoid treating it as an unquestionable prerequisite.
 
-1. Problem shown. User must name the technique they intend to use and write a
-   one-line plan before anything else unlocks.
-2. Tutor questions the plan Socratically. It does not give the answer.
-3. Hint ladder, enforced by the app: level 1 relevant concept, level 2 first
-   step, level 3 outline, level 4 full solution. Each level is requested by
-   the user and logged. The tutor may not exceed the current level.
-4. User writes the full solution.
-5. Tutor judges it against the reference solution (see Grading) and must
-   cite the specific step where it breaks, or state that it holds. The user
-   can dispute; a dispute is stored and shown at the next review.
-6. User grades themselves before seeing the verdict; both are stored.
-   Outcome (miss / partial / hit) is set by the rules in Grading. Mastery
-   and FSRS update.
+## Corpus extraction, review, and admission
 
-## Grading
+LLMs may transcribe and annotate user-supplied source material. Their outputs are provisional. Keep extraction (exact statement/solution and locators), mathematical review (gaps and uncertainty), pedagogical profiling (field-level estimates), mapping (candidate labels before canonical IDs), and human review/admission separate.
 
-Grading measures independence, not just right or wrong.
+The qualified core requires an author-provided solution for that exact exercise, sufficient rights to store/display the material, and a separate independent verification record. AI-generated solutions, hints, and expositions are kept as assistance and never substitute for an author solution. A missing solution remains missing. Notes can provide contextual definitions/theorems/prerequisite evidence but must not be converted into invented exercises.
 
-- **Hit**: correct, no hint.
-- **Partial**: correct after a level-1 hint.
-- **Miss (for scheduling)**: needed a level-2 hint or more, or saw the
-  solution. The problem becomes a worked example and returns in 1-2 days.
-- **Step check**: the tutor labels each step of the user's proof valid,
-  unjustified, or wrong. A hit requires no wrong step and no unjustified step
-  the proof depends on.
-- **Error type** (required on every non-hit): wrong technique; right
-  technique with an execution gap; forgotten definition or theorem; notation
-  or computation slip. The type drives what is scheduled next:
-  - wrong technique: more interleaved technique-selection items;
-  - execution gap: same technique at the same ladder level;
-  - forgotten fact: cheap recall items for that definition or theorem;
-  - slip: noted, no penalty.
-- **Reference trust levels**: book solution = high; two independent
-  tutor-written references that agree = medium; disagreement = held out of
-  the queue. At low trust the tutor does not issue a verdict; it asks the
-  user where they think the proof fails or holds.
-- **Time** is a soft signal, compared only against the user's own history for
-  that technique and level.
+The batch intake contract lives in docs/LLM_CORPUS_REVIEW.md and docs/corpus-review.schema.json. This intake format is distinct from the currently supported proof-trainer-problems v1 import format. Direct ingestion of full vectors is not yet implemented; do not claim otherwise.
 
-## Calibration
+## Teaching and exposition
 
-- A fraction of "hit" problems are re-served cold after a delay. The app
-  tracks how often the user's self-assessment and the tutor's verdict
-  disagree, and shows an overconfidence rate.
+The tutor should explain why proof moves are chosen, what obligation each move discharges, which hypotheses/definitions/results justify it, and how subarguments combine. Use concise proof maps and expand load-bearing compressed steps. Distinguish the key insight from routine verification. Flag gaps rather than inventing repairs. The author solution, generated exposition, and learner-specific hints remain separate artifacts.
 
-## Import pipeline
+Do not force a prewritten mini-lecture for every problem. Generate exposition on demand from the source solution and learner's current obstacle; cache or curate it only when actual use demonstrates a need. Follow worked examples with independent reconstruction and a distinct, curated transfer problem.
 
-- User picks a PDF, a page range for problems, and (optionally) a page range
-  for answers/solutions. Pages are rendered to images in the app.
-- Page images go to the Anthropic API with a strict JSON schema asking for:
-  problem number, statement as LaTeX, section, any hard/starred marker, any
-  solution on those pages.
-- Answers in the back of the book are matched to problems by number.
-- For problems with no book solution, the tutor writes a reference proof
-  twice independently. If the two disagree on the conclusion or key steps,
-  the problem is flagged and held out of the queue until the user reviews it.
-- Every imported slice is shown for quick review before activation.
-- Import is per slice. Whole-book import is not offered.
+## Implementation constraints
 
-## Book plan (abstract algebra)
+- Local-first practice and deterministic scheduling must remain usable without an LLM API.
+- The scheduler and learner-evidence rules are code-owned; an LLM may assist but does not decide mastery or silently set the next curriculum.
+- Unknown profile values remain null; low-confidence estimates do not hard-gate.
+- Model-produced profiles are not ground truth and must be calibrated against reviewed corpus examples and real learner outcomes.
+- Preserve backward compatibility for existing packs/databases unless a migration is designed and tested.
+- Rights/provenance metadata does not itself grant permission to reproduce source content.
 
-Books supplied by the user and the role each plays (to be confirmed per book
-at import time by checking for answers):
+## Current implementation boundary (2026-12-13)
 
-- Schaum's Outline of Abstract Algebra: worked examples for fading, basics
-  ladder.
-- Carter, Visual Group Theory: intuition layer for early group theory.
-- Artin, Algebra: main exercise bank.
-- Dummit & Foote: largest exercise bank; no solutions found in the text, so
-  references are tutor-generated and confidence-flagged.
-- Dixon, Problems in Group Theory: hard layer. Problems come with solutions
-  and are mostly drawn from research papers; used after the basics ladder.
-- Rotman, An Introduction to the Theory of Groups: not yet inspected.
-- Zhang, Linear Algebra: Challenging Problems: shelved by the user; not
-  imported unless they ask.
+The app supports v1 JSON problem packs, PDF extraction, author-solution provenance/admission checks, problem profile vectors persisted in a separate store, confidence-gated reviewed prerequisite links, soft multidimensional challenge-fit ranking, corpus taxonomy coverage reporting, worked-example exposition, and parts of the evidence/retention loop.
 
-## Settings
+Important gaps remain: large resumable multi-source ingestion; human-reviewed vector import; an intake-to-v1 adapter; broad mathematical review of real corpus records; calibration of demand estimates; complete diagnostic app integration; broader retention/transfer dimensions; and end-to-end evaluation on real reviewed exercises.
 
-Daily minutes, slice cap, API key, model name, coding quota on/off.
-
-## Known risks
-
-- LLM proof judgment is unreliable on subtle errors. Mitigation: reference
-  solutions, step-citing verdicts, dispute flag, double-generated references,
-  held-out low-confidence problems.
-- Math extraction from page images can mis-transcribe. Mitigation: per-slice
-  review before activation.
-- Building the tool can displace using it. Mitigation: v1 is the smallest
-  loop that can be used daily (see milestones).
-
-## Milestones
-
-1. **M1 (usable core)**: app shell, SQLite, manual problem entry, FSRS,
-   daily budget, session flow with tutor chat and hint ladder.
-2. **M2 (import)**: PDF page range import, answer matching, slice review
-   screen. Done in v0.2.0. The reference-proof double check for problems
-   without a book solution is not built yet; they are self-graded only.
-3. **M3 (control)**: slice cap, ladder, interleaving, fading, calibration.
-4. **M4 (release)**: GitHub Actions installers for all three platforms.
-5. **Later**: coding item type, Lean checking for a subset, more subjects.
+The tracked tools/corpus/ directory currently contains scripts only. It does not contain source books or extracted corpus records. Its assembly and ordering scripts use regexes, hard-coded mappings, and heuristic percentile proxies; treat their output as exploratory, not validated problem grading.

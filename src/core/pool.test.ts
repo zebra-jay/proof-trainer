@@ -111,7 +111,15 @@ describe('portfolio scheduler', () => {
         theorems: [], skills: ['Subgroup criterion'], prerequisites: [], confidence: 'high', rationale: 'Foundational subgroup drill.',
       },
     });
+    const advancedVector = emptyProblemProfileVector();
+    advancedVector.concretePrerequisites = {
+      value: [{ nodeId: 'subgroups', confidence: 0.95, rationale: 'The author solution applies the subgroup criterion.' }],
+      confidence: 0.95,
+      source: 'author_solution',
+      rationale: 'Explicitly used as a prerequisite by the author solution.',
+    };
     const advanced = makeProblem('adv', {
+      profileVector: advancedVector,
       techniques: ['quotient'],
       format: 'full_proof',
       statement: 'Prove the First Isomorphism Theorem for groups.',

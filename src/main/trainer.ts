@@ -550,9 +550,9 @@ export class Trainer {
     const evidenceLedger = this.store.getEvidenceLedger();
     const capabilitySummaries = summarizeEvidence(evidenceLedger);
     const assessmentByKey = new Map(assessmentReport(evidenceLedger, this.now().toISOString())
-      .map((item) => [`${item.nodeId}\\u0000${item.dimension}`, item]));
+      .map((item) => [`${item.nodeId}::${item.dimension}`, item] as const));
     const capabilityProgress = capabilitySummaries.map((summary) => {
-      const assessment = assessmentByKey.get(`${summary.nodeId}\\u0000${summary.dimension}`);
+      const assessment = assessmentByKey.get(`${summary.nodeId}::${summary.dimension}`);
       return {
         ...summary,
         retention: assessment?.retention ?? {

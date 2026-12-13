@@ -72,7 +72,7 @@ export function Library({ onChange }: { onChange: () => void }) {
     <>
       <h1>Library</h1>
       <p className="sub">Add problems one section at a time. A solution string can support self-grading, but it remains a candidate until its author provenance, rights status, and independent verification are recorded through a reviewed import.</p>
-      <CoveragePanel info={coverage} onChange={setCoverage} />
+      <CoveragePanel info={coverage} problems={items} onChange={setCoverage} />
       <div className="card">
         <label>Subject</label>
         <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setTech([]); }}>

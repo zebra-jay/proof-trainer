@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ProblemSummary } from '../shared/api';
+import type { CoverageInfo, ProblemSummary } from '../shared/api';
+import { CoveragePanel } from './Coverage';
 import type { ExerciseFormat } from '../shared/types';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { EXERCISE_FORMATS, formatLabel } from '../core/pool';
@@ -7,6 +8,7 @@ import { MathText } from './Math';
 
 export function Library({ onChange }: { onChange: () => void }) {
   const [items, setItems] = useState<ProblemSummary[]>([]);
+  const [coverage, setCoverage] = useState<CoverageInfo | null>(null);
   const [book, setBook] = useState('');
   const [subjectId, setSubjectId] = useState('abstract_algebra');
   const [subjects, setSubjects] = useState<SubjectDefinition[]>(SUBJECT_PRESETS);
@@ -21,9 +23,10 @@ export function Library({ onChange }: { onChange: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [problems, catalog] = await Promise.all([window.api.listProblems(), window.api.listSubjects()]);
+    const [problems, catalog, coverageInfo] = await Promise.all([window.api.listProblems(), window.api.listSubjects(), window.api.getCoverage()]);
     setItems(problems);
     setSubjects(catalog);
+    setCoverage(coverageInfo);
   }, []);
   useEffect(() => {
     void load();
@@ -69,6 +72,7 @@ export function Library({ onChange }: { onChange: () => void }) {
     <>
       <h1>Library</h1>
       <p className="sub">Add problems one section at a time. A solution string can support self-grading, but it remains a candidate until its author provenance, rights status, and independent verification are recorded through a reviewed import.</p>
+      <CoveragePanel info={coverage} problems={items} onChange={setCoverage} />
       <div className="card">
         <label>Subject</label>
         <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setTech([]); }}>

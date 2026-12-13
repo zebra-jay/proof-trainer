@@ -26,7 +26,17 @@ export interface CoverageProblem {
   } | null;
 }
 
-export type CoverageAliases = Record<string, string>;
+export interface CoverageAliasTarget {
+  categoryId: string;
+  subtopic: string;
+}
+
+/**
+ * Keys may be global labels or field-scoped keys ("topic:<label>",
+ * "skill:<label>", "technique:<label>"). Object targets disambiguate repeated
+ * subtopic names by category; string targets preserve the legacy all-matches form.
+ */
+export type CoverageAliases = Record<string, string | CoverageAliasTarget>;
 
 export interface CoveredSubtopic {
   label: string;
@@ -58,7 +68,7 @@ export interface CoverageReport {
   categories: CoveredCategory[];
   prerequisites: PrerequisiteCoverage[];
   unmappedLabels: Array<{ field: 'topic' | 'skill' | 'technique'; label: string }>;
-  invalidAliasTargets: Array<{ alias: string; target: string }>;
+  invalidAliasTargets: Array<{ field?: 'topic' | 'skill' | 'technique'; alias: string; target: string }>;
 }
 
 /** Normalize labels for conservative, punctuation-insensitive exact matching. */
@@ -112,16 +122,25 @@ export function buildCorpusCoverage(
     }
   }
 
-  const aliasIndex = new Map<string, { targetKey: string; target: string }>();
-  for (const [alias, target] of Object.entries(aliases)) {
+  const aliasIndex = new Map<string, {
+    targetKey: string; target: string; categoryId?: string; field: 'topic' | 'skill' | 'technique' | null;
+  }>();
+  for (const [rawAlias, targetValue] of Object.entries(aliases)) {
+    const prefix = /^(topic|skill|technique):/i.exec(rawAlias);
+    const field = prefix ? prefix[1].toLowerCase() as 'topic' | 'skill' | 'technique' : null;
+    const alias = prefix ? rawAlias.slice(prefix[0].length) : rawAlias;
     const aliasKey = normalizeCoverageLabel(alias);
-    const targetKey = normalizeCoverageLabel(target);
+    const targetSubtopic = typeof targetValue === 'string' ? targetValue : targetValue.subtopic;
+    const targetKey = normalizeCoverageLabel(targetSubtopic);
+    const categoryId = typeof targetValue === 'string' ? undefined : targetValue.categoryId;
+    const target = typeof targetValue === 'string' ? targetValue : `${targetValue.categoryId} :: ${targetValue.subtopic}`;
     if (!aliasKey || !targetKey) continue;
-    const previous = aliasIndex.get(aliasKey);
-    if (previous && previous.targetKey !== targetKey) {
-      throw new Error(`Conflicting aliases normalize to "${aliasKey}".`);
+    const lookupKey = `${field ?? '*'}\\u0000${aliasKey}`;
+    const previous = aliasIndex.get(lookupKey);
+    if (previous && (previous.targetKey !== targetKey || previous.categoryId !== categoryId)) {
+      throw new Error(`Conflicting aliases normalize to "${aliasKey}" for ${field ?? 'all fields'}.`);
     }
-    aliasIndex.set(aliasKey, { targetKey, target });
+    aliasIndex.set(lookupKey, { targetKey, target, categoryId, field });
   }
 
   const problemIds = new Set<string>();
@@ -133,7 +152,7 @@ export function buildCorpusCoverage(
   }
 
   const unmapped = new Map<string, { field: 'topic' | 'skill' | 'technique'; label: string }>();
-  const invalidTargets = new Map<string, { alias: string; target: string }>();
+  const invalidTargets = new Map<string, { field?: 'topic' | 'skill' | 'technique'; alias: string; target: string }>();
   const classified = new Set<string>();
   const prerequisiteProblems = new Map<string, { label: string; ids: Set<string> }>();
 
@@ -152,14 +171,20 @@ export function buildCorpusCoverage(
     for (const group of labelGroups) {
       for (const label of unique(group.labels)) {
         const rawKey = normalizeCoverageLabel(label);
-        const aliasTarget = aliasIndex.get(rawKey);
+        const aliasTarget = aliasIndex.get(`${group.field}\\u0000${rawKey}`) ?? aliasIndex.get(`*\\u0000${rawKey}`);
         const targetKey = aliasTarget?.targetKey ?? rawKey;
         const targets = index.get(targetKey) ?? [];
-        if (aliasTarget && targets.length === 0) {
-          invalidTargets.set(rawKey, { alias: label, target: aliasTarget.target });
-        }
         const allowedIds = new Set(group.categories.map((category) => category.id));
-        const applicable = targets.filter((target) => allowedIds.has(target.categoryId));
+        const applicable = targets.filter((target) =>
+          allowedIds.has(target.categoryId) && (!aliasTarget?.categoryId || target.categoryId === aliasTarget.categoryId),
+        );
+        if (aliasTarget && applicable.length === 0) {
+          invalidTargets.set(`${group.field}\\u0000${rawKey}`, {
+            ...(aliasTarget.field ? { field: aliasTarget.field } : {}),
+            alias: label,
+            target: aliasTarget.target,
+          });
+        }
         if (applicable.length === 0) {
           unmapped.set(`${group.field}\u0000${rawKey}`, { field: group.field, label });
           continue;

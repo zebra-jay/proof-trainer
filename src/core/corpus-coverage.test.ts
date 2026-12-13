@@ -82,6 +82,32 @@ describe('corpus coverage', () => {
     expect(report.categories[2].subtopics[0].problemCount).toBe(0);
   });
 
+  it('supports field-scoped, category-qualified aliases for repeated subtopic labels', () => {
+    const report = buildCorpusCoverage(taxonomy, [
+      { id: 'p1', topics: ['dynamical mechanics'] },
+      { id: 'p2', techniques: ['induction'] },
+    ], {
+      'topic:dynamical mechanics': { categoryId: 'analysis', subtopic: 'Dynamical systems' },
+      'technique:induction': { categoryId: 'techniques', subtopic: 'Proof by induction' },
+    });
+    expect(report.categories[0].subtopics[1].problemIds).toEqual(['p1']);
+    expect(report.categories[1].subtopics[1].problemIds).toEqual([]);
+    expect(report.categories[3].subtopics[0].problemIds).toEqual(['p2']);
+    expect(report.unmappedLabels).toEqual([]);
+  });
+
+  it('reports category-qualified aliases that target a subtopic in the wrong field category', () => {
+    const report = buildCorpusCoverage(taxonomy, [
+      { id: 'p1', topics: ['induction'] },
+    ], {
+      'topic:induction': { categoryId: 'techniques', subtopic: 'Proof by induction' },
+    });
+    expect(report.invalidAliasTargets).toEqual([
+      { field: 'topic', alias: 'induction', target: 'techniques :: Proof by induction' },
+    ]);
+    expect(report.unmappedLabels).toContainEqual({ field: 'topic', label: 'induction' });
+  });
+
   it('rejects duplicate problem IDs and invalid taxonomy IDs', () => {
     expect(() => buildCorpusCoverage(taxonomy, [{ id: 'p1' }, { id: 'p1' }])).toThrow(/Duplicate problem id/);
     expect(() => buildCorpusCoverage({ categories: [

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AttemptView, FinishResult, ImportCommitResult, ImportPreview, ImportRequest, PickedPdf, ProblemFilePreview,
-  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem,
+  ProblemSummary, Settings, SettingsPatch, SliceSummary, TodayInfo, UpcomingItem, CoverageInfo,
 } from '../shared/api';
 import type {
   ErrorType, ExerciseFormat, NewProblem, Outcome, Problem, QueueItem, QueueSelectionReason, SessionMixSummary, Verdict,
@@ -27,6 +27,8 @@ import { buildGraph, resolveConcept, SEED_NODES, SEED_EDGES } from '../core/grap
 import { capabilityDimensionForBottleneck, recordTutorVerdictEvidence } from '../core/tutor-evidence';
 import { summarizeEvidence } from '../core/learner-evidence';
 import { assessmentReport, buildAssessmentEvidence, planAssessments, type AssessmentTask } from '../core/retention';
+import { buildCorpusCoverage, normalizeCoverageLabel, type CoverageAliases, type CoverageTaxonomy } from '../core/corpus-coverage';
+import taxonomyJson from '../../docs/mathprobvault-taxonomy.json';
 import type { AttemptRow, Store } from './db';
 import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
@@ -227,6 +229,101 @@ export class Trainer {
       solutionAssistance: p.solutionAssistance ?? [],
     };
   }
+  private readCoverageAliases(): CoverageAliases {
+    const raw = this.store.getSetting('coverageAliases');
+    if (!raw) return {};
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Expected an alias object.');
+      return parsed as CoverageAliases;
+    } catch {
+      throw new Error('Saved coverage aliases are invalid. Review or clear the coverageAliases setting before continuing.');
+    }
+  }
+
+  private coverageTaxonomy(): CoverageTaxonomy {
+    return {
+      categories: taxonomyJson.categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        subtopics: category.subtopics,
+      })),
+    };
+  }
+
+  async getCoverage(): Promise<CoverageInfo> {
+    const aliases = this.readCoverageAliases();
+    const problems = this.store.allProblems().map((problem) => ({
+      id: problem.id,
+      topics: problem.topics ?? [],
+      techniques: problem.techniques.map((id) => this.techniqueLabel(id)),
+      profile: problem.profile ? {
+        skills: problem.profile.skills ?? [],
+        prerequisites: problem.profile.prerequisites ?? [],
+      } : null,
+    }));
+    const taxonomy = this.coverageTaxonomy();
+    return { report: buildCorpusCoverage(taxonomy, problems, aliases), taxonomy, aliases };
+  }
+
+  async setCoverageAlias(
+    field: 'topic' | 'skill' | 'technique',
+    label: string,
+    categoryId: string,
+    subtopic: string,
+  ): Promise<CoverageInfo> {
+    if (!['topic', 'skill', 'technique'].includes(field)) throw new Error('Choose a valid label field.');
+    const alias = label.trim();
+    if (!alias) throw new Error('An unmapped label is required.');
+    const category = taxonomyJson.categories.find((item) => item.id === categoryId);
+    if (!category) throw new Error('Choose a valid taxonomy category.');
+    const isTechniques = category.id === 'techniques';
+    if ((field === 'technique') !== isTechniques) {
+      throw new Error(field === 'technique'
+        ? 'Technique labels must map to the Techniques category.'
+        : 'Topic and skill labels must map to a subject category, not Techniques.');
+    }
+    const canonicalSubtopic = category.subtopics.find(
+      (item) => normalizeCoverageLabel(item) === normalizeCoverageLabel(subtopic),
+    );
+    if (!canonicalSubtopic) throw new Error('Choose a subtopic that belongs to the selected category.');
+
+    const aliases = this.readCoverageAliases();
+    const prefix = `${field}:`;
+    const normalized = normalizeCoverageLabel(alias);
+    const existing = Object.entries(aliases).find(([key]) =>
+      key.toLowerCase().startsWith(prefix) && normalizeCoverageLabel(key.slice(prefix.length)) === normalized,
+    );
+    if (existing) {
+      const value = existing[1];
+      const existingTarget = typeof value === 'string'
+        ? normalizeCoverageLabel(value)
+        : `${value.categoryId}\\u0000${normalizeCoverageLabel(value.subtopic)}`;
+      const requestedTarget = `${categoryId}\\u0000${normalizeCoverageLabel(canonicalSubtopic)}`;
+      if (existingTarget !== requestedTarget) {
+        throw new Error('This label already has a different reviewed mapping. Remove it before assigning another target.');
+      }
+    }
+    aliases[`${field}:${alias}`] = { categoryId, subtopic: canonicalSubtopic };
+    this.store.setSetting('coverageAliases', JSON.stringify(aliases));
+    return this.getCoverage();
+  }
+
+  async removeCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string): Promise<CoverageInfo> {
+    if (!['topic', 'skill', 'technique'].includes(field)) throw new Error('Choose a valid label field.');
+    const aliases = this.readCoverageAliases();
+    const prefix = `${field}:`;
+    const normalized = normalizeCoverageLabel(label);
+    for (const key of Object.keys(aliases)) {
+      const fieldScoped = key.toLowerCase().startsWith(prefix) &&
+        normalizeCoverageLabel(key.slice(prefix.length)) === normalized;
+      const global = !/^(topic|skill|technique):/i.test(key) && normalizeCoverageLabel(key) === normalized;
+      if (fieldScoped || global) delete aliases[key];
+    }
+    this.store.setSetting('coverageAliases', JSON.stringify(aliases));
+    return this.getCoverage();
+  }
+
   async listProblems(): Promise<ProblemSummary[]> {
     return this.store.allProblems().map((p) => this.summarize(p));
   }

@@ -176,4 +176,6 @@ export interface QueueItem {
   kind: 'review' | 'core' | 'stretch' | 'new';
   mode: ItemMode;
   reason?: QueueSelectionReason;
+  /** True when this item is served from the candidate fallback, never the qualified core. */
+  candidate?: boolean;
 }

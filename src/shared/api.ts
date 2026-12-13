@@ -3,7 +3,7 @@ import type { SubjectDefinition } from './subjects';
 import type { Technique } from './techniques';
 import type {
   ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem,
-  ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, Trust, Verdict,
+  AuthorSolutionProvenance, IndependentVerification, ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
 } from './types';
 
 export interface Settings {
@@ -38,6 +38,11 @@ export interface ProblemSummary {
   format: ExerciseFormat;
   topics: string[];
   sources: ProblemSource[];
+  admissionStatus: 'qualified' | 'candidate' | 'blocked';
+  admissionReasons: string[];
+  solutionProvenance: AuthorSolutionProvenance | null;
+  independentVerification: IndependentVerification | null;
+  solutionAssistance: SolutionAssistanceRecord[];
 }
 
 export interface UpcomingItem {

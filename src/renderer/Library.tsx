@@ -68,7 +68,7 @@ export function Library({ onChange }: { onChange: () => void }) {
   return (
     <>
       <h1>Library</h1>
-      <p className="sub">Add problems one section at a time. Use $…$ for math. A problem with a solution gets graded against it.</p>
+      <p className="sub">Add problems one section at a time. A solution string can support self-grading, but it remains a candidate until its author provenance, rights status, and independent verification are recorded through a reviewed import.</p>
       <div className="card">
         <label>Subject</label>
         <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setTech([]); }}>
@@ -132,11 +132,16 @@ export function Library({ onChange }: { onChange: () => void }) {
               <span className="pill">{formatLabel(p.format)}</span>
               <span className="pill">difficulty {p.difficulty}</span>
               <span className="pill">{p.hasSolution ? 'has solution' : 'no solution'}</span>
+              <span className={`pill ${p.admissionStatus === 'qualified' ? 'valid' : p.admissionStatus === 'blocked' ? 'wrong' : 'unjustified'}`}>{p.admissionStatus} core</span>
               {p.profile && <span className="pill">global difficulty {p.profile.difficulty}/100</span>}
               {p.attempts > 0 && <span className="pill">{p.attempts} attempts · last {p.lastOutcome}</span>}
               <button className="btn ghost small" onClick={() => remove(p.id)}>Delete</button>
             </div>
             <div className="statement"><MathText text={p.statement} /></div>
+            {p.admissionStatus !== 'qualified' && <div className="sub">Admission: {p.admissionReasons.join(' ')}</div>}
+            {p.solutionProvenance && <div className="sub">Author solution: {p.solutionProvenance.author} · {p.solutionProvenance.workTitle} · {p.solutionProvenance.editionOrVersion} · {p.solutionProvenance.page ?? p.solutionProvenance.section ?? p.solutionProvenance.sourceLocation} · {p.solutionProvenance.permissionStatus}</div>}
+            {p.independentVerification && <div className="sub">Independent verification: {p.independentVerification.status}{p.independentVerification.verifier ? ` · ${p.independentVerification.verifier}` : ''}{p.independentVerification.verifiedAt ? ` · ${p.independentVerification.verifiedAt}` : ''}</div>}
+            {p.solutionAssistance.length > 0 && <details><summary className="sub">Separate tutoring assistance ({p.solutionAssistance.length})</summary>{p.solutionAssistance.map((record) => <p className="sub" key={record.id}>{record.origin} {record.kind}: {record.content}</p>)}</details>}
             {p.sources.length > 1 && (
               <div className="sub">
                 Also in: {p.sources.slice(1).map((s) => `${s.book} ${s.number}`).join(' · ')}

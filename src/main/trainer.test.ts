@@ -29,9 +29,26 @@ function setup(opts: { hasKey?: boolean; judge?: () => string } = {}) {
   return { trainer, store, calls, clock, setJudge: (f: () => string) => (judgeReply = f) };
 }
 
-const np = (n: string, over: Partial<NewProblem> = {}): NewProblem => ({
-  book: 'Test', number: n, statement: `Prove ${n}.`, solution: `Proof of ${n}.`, techniques: ['subgroup_test'], difficulty: 1, ...over,
-});
+const np = (n: string, over: Partial<NewProblem> = {}): NewProblem => {
+  const solution = over.solution === undefined ? `Proof of ${n}.` : over.solution;
+  return {
+    book: 'Test', number: n, statement: `Prove ${n}.`, solution, techniques: ['subgroup_test'], difficulty: 1, ...over,
+    solutionProvenance: over.solutionProvenance === undefined
+      ? (solution ? {
+          sourceType: 'author_published',
+          author: 'Test Author',
+          workTitle: 'Test',
+          editionOrVersion: '1',
+          exerciseNumber: n,
+          page: '1',
+          permissionStatus: 'public_domain',
+        } : null)
+      : over.solutionProvenance,
+    independentVerification: over.independentVerification === undefined
+      ? (solution ? { status: 'verified', verifier: 'Test Reviewer', verifiedAt: '2026-12-12T10:00:00Z' } : null)
+      : over.independentVerification,
+  };
+};
 
 async function solve(h: ReturnType<typeof setup>, selfGrade: 'hit' | 'partial' | 'miss' = 'hit', hints = 0) {
   const a = (await h.trainer.startAttempt())!;
@@ -433,6 +450,61 @@ describe('degraded modes', () => {
   });
 });
 
+
+describe('author-solution corpus admission', () => {
+  it('keeps legacy solution strings visible but out of the qualified practice queue', async () => {
+    const { trainer, store } = setup();
+    const candidate = await trainer.addProblem(np('candidate', {
+      solutionProvenance: null,
+      independentVerification: null,
+    }));
+    const qualified = await trainer.addProblem(np('qualified'));
+    expect(candidate.admissionStatus).toBe('candidate');
+    expect(candidate.admissionReasons.join(' ')).toContain('author-solution provenance');
+    expect(qualified.admissionStatus).toBe('qualified');
+
+    const today = await trainer.today();
+    expect(today.upcoming.map((item) => item.problemId)).toContain(qualified.id);
+    expect(today.upcoming.map((item) => item.problemId)).not.toContain(candidate.id);
+    expect(store.getProblem(candidate.id)?.solution).toBe('Proof of candidate.');
+  });
+
+  it('persists author provenance, independent verification, and assistance separately', async () => {
+    const { trainer, store } = setup();
+    const problem = await trainer.addProblem(np('metadata', {
+      solutionAssistance: [{
+        id: 'hint-1', kind: 'hint', origin: 'ai', content: 'Try the definition.',
+        createdAt: '2026-12-12T10:00:00Z', model: 'test-model',
+      }],
+    }));
+    const stored = store.getProblem(problem.id)!;
+    expect(stored.solutionProvenance?.sourceType).toBe('author_published');
+    expect(stored.independentVerification?.status).toBe('verified');
+    expect(stored.solutionAssistance?.[0].origin).toBe('ai');
+  });
+
+  it('allows a later import to enrich an existing candidate without replacing a different solution', async () => {
+    const { trainer, store } = setup();
+    const candidate = await trainer.addProblem(np('1', {
+      solutionProvenance: null,
+      independentVerification: null,
+    }));
+    const enriched = await trainer.commitImport('Test', [np('1')], 'Imported section');
+    expect(enriched.skipped).toBe(1);
+    expect(store.getProblem(candidate.id)?.solutionProvenance?.sourceType).toBe('author_published');
+    expect(store.getProblem(candidate.id)?.independentVerification?.status).toBe('verified');
+
+    const other = await trainer.addProblem(np('2', {
+      solution: 'Different existing proof.',
+      solutionProvenance: null,
+      independentVerification: null,
+    }));
+    await trainer.commitImport('Test', [np('2')], 'Imported section');
+    expect(store.getProblem(other.id)?.solution).toBe('Different existing proof.');
+    expect(store.getProblem(other.id)?.solutionProvenance).toBeNull();
+  });
+});
+
 describe('legacy slice migration', () => {
   it('assigns existing problems to at most three active slices without dropping them', () => {
     const directory = mkdtempSync(join(tmpdir(), 'proof-trainer-legacy-'));
@@ -450,9 +522,12 @@ describe('legacy slice migration', () => {
     try {
       const problems = store.allProblems();
       const slices = store.listSlices();
+      const problemColumns = (store.db.prepare('PRAGMA table_info(problems)').all() as Array<{ name: string }>).map((column) => column.name);
+      expect(['solution_provenance_json', 'independent_verification_json', 'solution_assistance_json'].every((name) => problemColumns.includes(name))).toBe(true);
       expect(problems).toHaveLength(4);
       expect(problems.every((problem) => !!problem.sliceId)).toBe(true);
       expect(problems.every((problem) => problem.format === 'full_proof' && (problem.sources?.length ?? 0) === 1)).toBe(true);
+      expect(problems.every((problem) => problem.solutionProvenance === null && problem.independentVerification === null)).toBe(true);
       expect(slices).toHaveLength(4);
       expect(slices.filter((slice) => slice.status === 'active')).toHaveLength(3);
       expect(slices.filter((slice) => slice.status === 'queued')).toHaveLength(1);

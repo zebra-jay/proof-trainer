@@ -21,6 +21,7 @@ import {
 } from '../core/tutor';
 import { MAX_PROBLEMS_PER_IMPORT, normalizeNumber } from '../core/importer';
 import { parseProblemFile } from '../core/problem-file';
+import { assessCorpusAdmission } from '../core/admission';
 import type { AttemptRow, Store } from './db';
 import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
@@ -151,7 +152,8 @@ export class Trainer {
     const problem = this.store.getProblem(problemId);
     const slice = problem?.sliceId ? this.store.getSlice(problem.sliceId) : null;
     if (!slice || slice.status !== 'active') return;
-    const problems = this.store.problemsInSlice(slice.id);
+    const problems = this.store.problemsInSlice(slice.id)
+      .filter((problem) => assessCorpusAdmission(problem).status === 'qualified');
     if (problems.length === 0) return;
     const latest = problems.map((item) => this.store.lastFinishedAttemptForProblem(item.id));
     if (latest.some((attempt) => attempt === null)) return;
@@ -200,6 +202,11 @@ export class Trainer {
       format: inferExerciseFormat(p),
       topics: problemTopics(p),
       sources: problemSources(p),
+      admissionStatus: assessCorpusAdmission(p).status,
+      admissionReasons: assessCorpusAdmission(p).reasons,
+      solutionProvenance: p.solutionProvenance ?? null,
+      independentVerification: p.independentVerification ?? null,
+      solutionAssistance: p.solutionAssistance ?? [],
     };
   }
   async listProblems(): Promise<ProblemSummary[]> {
@@ -224,6 +231,9 @@ export class Trainer {
       canonicalKey: canonicalStatementKey(statement),
       templateGroup: np.templateGroup ?? null,
       sources: [{ book, section: 'Manual entries', number }],
+      solutionProvenance: np.solutionProvenance ?? null,
+      independentVerification: np.independentVerification ?? null,
+      solutionAssistance: np.solutionAssistance ?? [],
     };
     this.store.insertProblem(p);
     return this.summarize(p);
@@ -281,6 +291,20 @@ export class Trainer {
         });
         this.store.updateProblemSources(dup.id, nextSources);
         dup.sources = nextSources;
+        const sameOrMissingSolution = !!problem.solution &&
+          (!dup.solution || dup.solution.trim() === problem.solution.trim());
+        if (sameOrMissingSolution && problem.solutionProvenance && !dup.solutionProvenance) {
+          const solution = dup.solution ?? problem.solution;
+          this.store.updateProblemSolutionEvidence(
+            dup.id, solution, problem.solutionProvenance,
+            problem.independentVerification ?? dup.independentVerification ?? null,
+            problem.solutionAssistance?.length ? problem.solutionAssistance : dup.solutionAssistance ?? [],
+          );
+          dup.solution = solution;
+          dup.solutionProvenance = problem.solutionProvenance;
+          dup.independentVerification = problem.independentVerification ?? null;
+          dup.solutionAssistance = problem.solutionAssistance ?? [];
+        }
         skipped++;
         mergedSources++;
         continue;
@@ -312,7 +336,12 @@ export class Trainer {
     if (items.length === 0) throw new Error('Nothing selected to add.');
     if (items.length > MAX_PROBLEMS_PER_IMPORT) throw new Error(`At most ${MAX_PROBLEMS_PER_IMPORT} problems per import.`);
     const known = new Set(this.subjects().flatMap((subject) => subject.techniques.map((t) => t.id)));
-    const have = new Set(this.store.allProblems().filter((p) => p.book.trim().toLowerCase() === b.toLowerCase()).map((p) => normalizeNumber(p.number)));
+    const existingByNumber = new Map(
+      this.store.allProblems()
+        .filter((p) => p.book.trim().toLowerCase() === b.toLowerCase())
+        .map((p) => [normalizeNumber(p.number), p] as const),
+    );
+    const have = new Set(existingByNumber.keys());
     const cleanSection = section.trim() || 'Imported section';
     const toAdd: Problem[] = [];
     let firstSubjectId: string | null = null;
@@ -327,6 +356,18 @@ export class Trainer {
       firstSubjectId = itemSubjectId;
       const key = normalizeNumber(number);
       if (have.has(key)) {
+        const existing = existingByNumber.get(key);
+        const incomingSolution = it.solution?.trim() || null;
+        if (existing && canonicalStatementKey(existing.statement) === canonicalStatementKey(statement) &&
+            incomingSolution && it.solutionProvenance &&
+            (!existing.solution || existing.solution.trim() === incomingSolution) && !existing.solutionProvenance) {
+          const solution = existing.solution ?? incomingSolution;
+          this.store.updateProblemSolutionEvidence(
+            existing.id, solution, it.solutionProvenance,
+            it.independentVerification ?? existing.independentVerification ?? null,
+            it.solutionAssistance?.length ? it.solutionAssistance : existing.solutionAssistance ?? [],
+          );
+        }
         skipped++;
         continue;
       }
@@ -340,6 +381,9 @@ export class Trainer {
         canonicalKey: canonicalStatementKey(statement),
         templateGroup: it.templateGroup ?? null,
         sources: [{ book: b, section: cleanSection, number }],
+        solutionProvenance: it.solutionProvenance ?? null,
+        independentVerification: it.independentVerification ?? null,
+        solutionAssistance: it.solutionAssistance ?? [],
       });
     }
     if (toAdd.length === 0) return { added: 0, skipped, sliceId: null, sliceStatus: null };
@@ -361,6 +405,7 @@ export class Trainer {
     const stableSliceIds = new Set(slices.filter((slice) => slice.status === 'stable').map((slice) => slice.id));
     const states = this.store.allStates();
     return this.store.allProblems().filter((problem) => {
+      if (assessCorpusAdmission(problem).status !== 'qualified') return false;
       if (!problem.sliceId) return false;
       if (activeSliceIds.has(problem.sliceId)) return true;
       return stableSliceIds.has(problem.sliceId) && (states.get(problem.id)?.attempts ?? 0) > 0;
@@ -368,7 +413,8 @@ export class Trainer {
   }
 
   private isProblemInEligiblePool(problem: Problem | null): boolean {
-    if (!problem?.sliceId) return false;
+    if (!problem || assessCorpusAdmission(problem).status !== 'qualified') return false;
+    if (!problem.sliceId) return false;
     const slice = this.store.getSlice(problem.sliceId);
     if (!slice) return false;
     if (slice.status === 'active') return true;

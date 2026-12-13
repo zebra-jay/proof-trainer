@@ -44,12 +44,60 @@ export interface ProblemProfile {
   rationale: string;
 }
 
+
+export type SolutionSourceType = 'author_published' | 'instructor_provided' | 'user_supplied';
+export type SolutionPermissionStatus =
+  | 'public_domain'
+  | 'open_license'
+  | 'permission_granted'
+  | 'user_owned'
+  | 'unknown'
+  | 'restricted';
+
+/** Provenance for the original, human-authored reference solution. */
+export interface AuthorSolutionProvenance {
+  sourceType: SolutionSourceType;
+  author: string;
+  workTitle: string;
+  editionOrVersion: string;
+  exerciseNumber: string;
+  page?: string | null;
+  section?: string | null;
+  sourceLocation?: string | null;
+  permissionStatus: SolutionPermissionStatus;
+  licenseName?: string | null;
+  permissionReference?: string | null;
+}
+
+/** Independent review is separate from the source's own solution text. */
+export interface IndependentVerification {
+  status: 'not_reviewed' | 'verified' | 'discrepancy' | 'rejected';
+  verifier?: string | null;
+  verifiedAt?: string | null;
+  note?: string | null;
+}
+
+/** AI/human-generated tutoring material is stored separately from the author's solution. */
+export interface SolutionAssistanceRecord {
+  id: string;
+  kind: 'hint' | 'explanation' | 'alternate_solution';
+  origin: 'ai' | 'human';
+  content: string;
+  createdAt: string;
+  model?: string | null;
+  basedOn?: string | null;
+}
+
 export interface Problem {
   id: string;
   book: string;
   number: string;
   statement: string;
   solution: string | null;
+  /** Null for legacy/unqualified material; never infer authorship from `trust`. */
+  solutionProvenance?: AuthorSolutionProvenance | null;
+  independentVerification?: IndependentVerification | null;
+  solutionAssistance?: SolutionAssistanceRecord[];
   trust: Trust;
   techniques: string[];
   difficulty: number;
@@ -68,6 +116,9 @@ export interface NewProblem {
   number: string;
   statement: string;
   solution: string | null;
+  solutionProvenance?: AuthorSolutionProvenance | null;
+  independentVerification?: IndependentVerification | null;
+  solutionAssistance?: SolutionAssistanceRecord[];
   techniques: string[];
   difficulty: number;
   profile?: ProblemProfile | null;

@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import type {
-  ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, Outcome, Phase, Problem, ProblemSource,
-  QueueItem, SessionMixSummary, SkillState, Trust, Verdict,
+  AuthorSolutionProvenance, ChatMessage, ErrorType, ExerciseFormat, HintLevel, IndependentVerification, ItemMode, Outcome, Phase, Problem, ProblemSource,
+  QueueItem, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
 } from '../shared/types';
 import type { ProblemState, StoredCard } from '../core/scheduler';
 import { subjectForTechnique, type SubjectDefinition } from '../shared/subjects';
@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS material_slices (id TEXT PRIMARY KEY, subject_id TEXT
 CREATE TABLE IF NOT EXISTS problems (
   id TEXT PRIMARY KEY, book TEXT NOT NULL, number TEXT NOT NULL, statement TEXT NOT NULL,
   solution TEXT, trust TEXT NOT NULL, techniques TEXT NOT NULL, difficulty INTEGER NOT NULL, created_at TEXT NOT NULL,
-  profile_json TEXT, slice_id TEXT, format TEXT, topics_json TEXT, canonical_key TEXT, template_group TEXT, sources_json TEXT
+  profile_json TEXT, slice_id TEXT, format TEXT, topics_json TEXT, canonical_key TEXT, template_group TEXT, sources_json TEXT,
+  solution_provenance_json TEXT, independent_verification_json TEXT, solution_assistance_json TEXT
 );
 CREATE TABLE IF NOT EXISTS problem_state (
   problem_id TEXT PRIMARY KEY, card TEXT, mode TEXT NOT NULL, last_outcome TEXT, last_attempt_at TEXT, attempts INTEGER NOT NULL
@@ -82,6 +83,9 @@ export function openDb(path: string): DB {
   if (!hasColumn('canonical_key')) db.exec('ALTER TABLE problems ADD COLUMN canonical_key TEXT');
   if (!hasColumn('template_group')) db.exec('ALTER TABLE problems ADD COLUMN template_group TEXT');
   if (!hasColumn('sources_json')) db.exec('ALTER TABLE problems ADD COLUMN sources_json TEXT');
+  if (!hasColumn('solution_provenance_json')) db.exec('ALTER TABLE problems ADD COLUMN solution_provenance_json TEXT');
+  if (!hasColumn('independent_verification_json')) db.exec('ALTER TABLE problems ADD COLUMN independent_verification_json TEXT');
+  if (!hasColumn('solution_assistance_json')) db.exec('ALTER TABLE problems ADD COLUMN solution_assistance_json TEXT');
 
   const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
   if (!sessionColumns.some((column) => column.name === 'mix_json')) {
@@ -182,6 +186,9 @@ export class Store {
     const storedFormat = (r.format as ExerciseFormat | null) ?? undefined;
     const topics = json<string[]>(r.topics_json ?? null) ?? undefined;
     const sources = json<ProblemSource[]>(r.sources_json ?? null) ?? [{ book: r.book, number: r.number }];
+    const solutionProvenance = json<AuthorSolutionProvenance>(r.solution_provenance_json ?? null);
+    const independentVerification = json<IndependentVerification>(r.independent_verification_json ?? null);
+    const solutionAssistance = json<SolutionAssistanceRecord[]>(r.solution_assistance_json ?? null) ?? undefined;
     const problem: Problem = {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
       trust: r.trust as Trust, techniques, difficulty: r.difficulty, createdAt: r.created_at,
@@ -191,6 +198,9 @@ export class Store {
       canonicalKey: r.canonical_key ?? canonicalStatementKey(r.statement),
       templateGroup: r.template_group ?? null,
       sources,
+      solutionProvenance,
+      independentVerification,
+      solutionAssistance,
     };
     return problem;
   }
@@ -199,15 +209,30 @@ export class Store {
     const canonicalKey = p.canonicalKey ?? canonicalStatementKey(p.statement);
     const sources = problemSources(p);
     this.db
-      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id, format, topics_json, canonical_key, template_group, sources_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id, format, topics_json, canonical_key, template_group, sources_json, solution_provenance_json, independent_verification_json, solution_assistance_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(
         p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt,
         p.profile ? JSON.stringify(p.profile) : null, p.sliceId ?? null,
         format, p.topics ? JSON.stringify(p.topics) : null, canonicalKey, p.templateGroup ?? null, JSON.stringify(sources),
+        p.solutionProvenance ? JSON.stringify(p.solutionProvenance) : null,
+        p.independentVerification ? JSON.stringify(p.independentVerification) : null,
+        p.solutionAssistance?.length ? JSON.stringify(p.solutionAssistance) : null,
       );
   }
   updateProblemSources(id: string, sources: ProblemSource[]): void {
     this.db.prepare('UPDATE problems SET sources_json = ? WHERE id = ?').run(JSON.stringify(sources), id);
+  }
+  updateProblemSolutionEvidence(
+    id: string,
+    solution: string | null,
+    provenance: AuthorSolutionProvenance | null,
+    verification: IndependentVerification | null,
+    assistance: SolutionAssistanceRecord[] = [],
+  ): void {
+    this.db.prepare('UPDATE problems SET solution = ?, solution_provenance_json = ?, independent_verification_json = ?, solution_assistance_json = ? WHERE id = ?')
+      .run(solution, provenance ? JSON.stringify(provenance) : null,
+        verification ? JSON.stringify(verification) : null,
+        assistance.length ? JSON.stringify(assistance) : null, id);
   }
   getProblem(id: string): Problem | null {
     const r = this.db.prepare('SELECT * FROM problems WHERE id = ?').get(id);

@@ -9,17 +9,39 @@
       "number": "1.A.1",
       "statement": "Prove that the additive identity in a vector space is unique.",
       "solution": "Suppose 0 and 0' are both additive identities. Then 0 = 0 + 0' = 0'.",
-      "techniques": ["la_vector_spaces"],
+      "techniques": [
+        "la_vector_spaces"
+      ],
       "profile": {
         "difficulty": 12,
         "solutionSteps": 2,
         "solutionWords": 18,
-        "argumentTypes": ["direct"],
-        "theorems": ["Uniqueness of the additive identity"],
-        "skills": ["Apply the vector-space axioms"],
-        "prerequisites": ["Basic field and set notation"],
+        "argumentTypes": [
+          "direct"
+        ],
+        "theorems": [
+          "Uniqueness of the additive identity"
+        ],
+        "skills": [
+          "Apply the vector-space axioms"
+        ],
+        "prerequisites": [
+          "Basic field and set notation"
+        ],
         "confidence": "high",
         "rationale": "A short direct argument from the identity axiom."
+      },
+      "solutionProvenance": {
+        "sourceType": "author_published",
+        "author": "Author Name",
+        "workTitle": "Textbook Title",
+        "editionOrVersion": "Edition / version",
+        "exerciseNumber": "1.A.1",
+        "page": "12",
+        "permissionStatus": "unknown"
+      },
+      "independentVerification": {
+        "status": "not_reviewed"
       }
     }
   ]

@@ -139,5 +139,5 @@ export function renderLearnerPreferences(preferences: LearnerPreferences): strin
     'Never infer mastery, weakness, prerequisite knowledge, or capability from these preferences. Use evidence from actual attempts for those decisions.',
   ];
   if (p.additionalNotes) lines.push('Additional learner notes (preferences only; not evidence):', p.additionalNotes);
-  return lines.join('\\n');
+  return lines.join('\n');
 }

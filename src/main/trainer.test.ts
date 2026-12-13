@@ -98,6 +98,57 @@ describe('structured bottleneck evidence integration', () => {
   });
 });
 
+describe('corpus coverage and reviewed aliases', () => {
+  it('reports the full taxonomy and persists field-scoped human-reviewed aliases', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('coverage-1', {
+      topics: ['Real analysis'],
+      profile: {
+        difficulty: 30, solutionSteps: 3, solutionWords: 45, argumentTypes: ['direct'],
+        theorems: [], skills: ['Measure theory'], prerequisites: ['sets'],
+        confidence: 'medium', rationale: 'Coverage fixture.',
+      },
+    }));
+
+    const before = await h.trainer.getCoverage();
+    expect(before.report.totalSubtopicCount).toBe(162);
+    expect(before.report.problemCount).toBe(1);
+    expect(before.report.unmappedLabels).toContainEqual({ field: 'skill', label: 'Measure theory' });
+    expect(before.report.prerequisites).toContainEqual({
+      label: 'sets', problemCount: 1, problemIds: [expect.any(String)],
+    });
+
+    const mapped = await h.trainer.setCoverageAlias('skill', 'Measure theory', 'analysis', 'Real analysis');
+    expect(mapped.aliases['skill:Measure theory']).toEqual({
+      categoryId: 'analysis', subtopic: 'Real analysis',
+    });
+    expect(mapped.report.unmappedLabels).not.toContainEqual({ field: 'skill', label: 'Measure theory' });
+    expect(mapped.report.categories.find((category) => category.id === 'analysis')?.subtopics
+      .find((subtopic) => subtopic.label === 'Real analysis')?.problemCount).toBe(1);
+
+    const persisted = await h.trainer.getCoverage();
+    expect(persisted.aliases).toEqual(mapped.aliases);
+    const removed = await h.trainer.removeCoverageAlias('skill', 'Measure theory');
+    expect(removed.aliases['skill:Measure theory']).toBeUndefined();
+    expect(removed.report.unmappedLabels).toContainEqual({ field: 'skill', label: 'Measure theory' });
+  });
+
+  it('rejects alias targets from the wrong field category or unknown subtopics', async () => {
+    const h = setup();
+    await expect(h.trainer.setCoverageAlias('topic', 'measure theory', 'techniques', 'Proof by induction'))
+      .rejects.toThrow(/subject category/);
+    await expect(h.trainer.setCoverageAlias('skill', 'measure theory', 'analysis', 'Imaginary subtopic'))
+      .rejects.toThrow(/subtopic/);
+  });
+
+  it('requires removing a reviewed mapping before changing its target', async () => {
+    const h = setup();
+    await h.trainer.setCoverageAlias('skill', 'measure theory', 'analysis', 'Real analysis');
+    await expect(h.trainer.setCoverageAlias('skill', 'measure theory', 'algebra', 'Linear algebra'))
+      .rejects.toThrow(/Remove it before assigning/);
+  });
+});
+
 describe('scheduled retention and transfer assessments', () => {
   it('schedules a delayed cold retention check and records retained evidence', async () => {
     const h = setup();

@@ -6,6 +6,20 @@ Use LLMs as batch extraction and annotation assistants for source material that 
 
 The output is a **provisional review record** conforming to corpus-review.schema.json. It is not currently an app-importable pack. The app's supported import remains problem-import.schema.json, version 1; the v1 importer does not persist the complete multidimensional profile vector.
 
+## What is actually in the repository today
+
+The tracked tools/corpus/ directory contains source-specific extraction scripts and ordering helpers, but not the source books, page images, OCR text dumps, raw extracted records, or final solved corpus. The README says the corpus data itself is not stored in this public repository. The scripts indicate attempted work with Serge Lang OCR text, Prasolov source text, Schaum's PDFs, Contemporary Abstract Algebra text/answers, and Dummit–Foote solution text; this is evidence of tooling targets, not proof that the corresponding records are complete or reviewed.
+
+The current scripts are not yet a reproducible production ingestion pipeline:
+
+- Several scripts read from machine-specific absolute paths under /mnt/user-data/uploads or /home/claude. The OCR helper is tied to a particular PDF name and local tools.
+- OCR/transcription logic includes custom character substitutions and regex parsing, so mathematical symbols and exercise boundaries require source-page checks.
+- assemble.py assigns formats by statement-prefix/keyword regexes and uses hard-coded chapter-to-topic/prerequisite/technique tables. These are useful bootstrapping guesses, not reviewed pedagogical labels.
+- build_ordered.ts declares a PT environment variable but imports from a hard-coded /home/claude/proof-trainer path. Its six ranking proxies include prerequisite graph depth/breadth, statement word count plus quantifier count, solution word count, a format heuristic, and a coarse area rank. It converts their percentiles into a weighted composite, writes low-confidence profiles with empty theorem/skill lists, and can fall back from missing topics to prerequisite labels. This is not a calibrated difficulty grade or a validated prerequisite profile.
+- The scripts do not implement a complete source-to-review-to-human-admission audit trail.
+
+Do not infer corpus size, completeness, correctness, or rights from these scripts. Reproducible inputs, source locators, extraction logs, and review records are required before making those claims.
+
 ## What to supply
 
 For each batch, provide (1) problem pages with visible numbering; (2) matching author-solution pages, if available; (3) relevant notes or earlier sections defining terms/theorems; (4) bibliographic metadata; (5) rights status if known; and (6) this guide and the schema. Prefer 5–20 exercises per batch; use smaller batches for dense notation or poor scans. Keep source pages available for spot-checking.

@@ -6,7 +6,7 @@ Proof Trainer takes a large collection of exercises for a subject and turns it i
 
 **The problems are the curriculum.** The app should not teach by delivering chapters of theory. It should teach by presenting a well-chosen problem, observing what the learner can do, and supplying the smallest useful piece of theory or scaffolding needed to make progress.
 
-A learner should be able to begin with no assumed knowledge of a subject. The system must discover what they know rather than infer it from the textbook's chapter order.
+A learner may arrive with an uneven background: the system must discover what they know rather than assume either a blank slate or uniform mastery, and must not infer readiness from textbook chapter order.
 
 ## The two models
 

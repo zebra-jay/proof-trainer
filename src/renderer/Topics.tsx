@@ -94,7 +94,7 @@ function ProblemList({ problems, onNavigate }: {
   );
 }
 
-function TaxonomyExplorer({ coverage, problems, today, preferences, onPrioritize, onNavigate }: {
+function TaxonomyExplorer({ coverage, problems, today, preferences, saving, onPrioritize, onNavigate }: {
   coverage: CoverageInfo;
   problems: ProblemSummary[];
   today: TodayInfo | null;

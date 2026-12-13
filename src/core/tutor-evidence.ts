@@ -1,4 +1,4 @@
-import type { Verdict } from '../shared/types';
+import type { ProofBottleneck, Verdict } from '../shared/types';
 import {
   recordEvidence,
   type AssistanceLevel,
@@ -10,6 +10,19 @@ import {
 import { verdictHolds } from './grading';
 
 export type TutorAssistance = 'none' | 'hint' | 'worked_example' | 'solution';
+
+/** Map the tutor's narrow diagnosis to the corresponding PT-14 evidence dimension. */
+export function capabilityDimensionForBottleneck(bottleneck: ProofBottleneck): CapabilityDimension {
+  switch (bottleneck) {
+    case 'knowledge': return 'recall';
+    case 'parsing': return 'understanding';
+    case 'recognition': return 'theorem_recognition';
+    case 'strategy': return 'strategy';
+    case 'decomposition': return 'decomposition';
+    case 'execution': return 'execution';
+    case 'communication': return 'formal_communication';
+  }
+}
 
 export interface TutorVerdictEvidenceInput {
   /** Existing immutable ledger; the returned ledger is a new value. */

@@ -1338,6 +1338,18 @@
             "properties": {
               "verifierKind": {
                 "const": "none"
+              },
+              "verifier": {
+                "type": "null"
+              },
+              "verifiedAt": {
+                "type": "null"
+              },
+              "method": {
+                "const": "none"
+              },
+              "evidenceRefs": {
+                "maxItems": 0
               }
             }
           }

@@ -1,0 +1,274 @@
+{
+  "source": {
+    "name": "Math Problems Vault",
+    "url": "https://www.mathprobvault.com/#topics",
+    "topic_pages_base": "https://www.mathprobvault.com/navigation/",
+    "retrieved_on": "2026-12-13",
+    "version_seen": "v0.1.0 beta",
+    "notes": [
+      "This is a snapshot of the site's public Browse by topic taxonomy, not a canonical curriculum.",
+      "The site displays a count and a percentage beside each topic. The percentage's precise meaning is not explained in the retrieved page, so it is preserved as an unlabeled displayed metric and must not be interpreted as mastery, difficulty, or quality.",
+      "Subtopic lists are the entries displayed on each topic page at retrieval time; the site describes itself as beta."
+    ]
+  },
+  "categories": [
+    {
+      "id": "discrete-mathematics-computer-science",
+      "name": "Discrete mathematics & Computer science",
+      "count": 3902,
+      "displayed_metric_percent": 81,
+      "subtopics": [
+        "Graph theory",
+        "Combinatorics",
+        "Computability theory",
+        "Automata theory",
+        "Computational complexity theory",
+        "Coding theory",
+        "Closed forms of finite sums",
+        "Combinatorial games and winning strategies",
+        "Average-case analysis of algorithms",
+        "Dynamic pattern recognition and stable classification",
+        "Cryptography"
+      ]
+    },
+    {
+      "id": "analysis",
+      "name": "Analysis",
+      "count": 31818,
+      "displayed_metric_percent": 62,
+      "subtopics": [
+        "Real analysis",
+        "Mathematical analysis",
+        "Functional analysis",
+        "Complex analysis",
+        "Operator theory",
+        "Harmonic analysis",
+        "Special functions",
+        "Convex analysis",
+        "Approximation theory",
+        "Dynamical systems"
+      ]
+    },
+    {
+      "id": "probability-statistics",
+      "name": "Probability & Statistics",
+      "count": 11889,
+      "displayed_metric_percent": 64,
+      "subtopics": [
+        "Probability theory",
+        "Stochastic processes",
+        "Statistics",
+        "Information theory",
+        "Game theory"
+      ]
+    },
+    {
+      "id": "algebra",
+      "name": "Algebra",
+      "count": 22669,
+      "displayed_metric_percent": 62,
+      "subtopics": [
+        "Linear algebra",
+        "Abstract algebra",
+        "Homological algebra",
+        "Commutative algebra",
+        "Category theory"
+      ]
+    },
+    {
+      "id": "topology-geometry",
+      "name": "Topology & geometry",
+      "count": 3185,
+      "displayed_metric_percent": 75,
+      "subtopics": [
+        "Differential geometry",
+        "Algebraic topology",
+        "Point-set topology",
+        "Topological surfaces and handle decompositions",
+        "Differential topology",
+        "Geometric inequalities",
+        "Axiomatic foundations of geometry",
+        "Algebraic geometry"
+      ]
+    },
+    {
+      "id": "differential-equations",
+      "name": "Differential equations",
+      "count": 2986,
+      "displayed_metric_percent": 71,
+      "subtopics": [
+        "PDE",
+        "ODE",
+        "Dynamical systems",
+        "Ordinary differential equations in the complex domain",
+        "Lie symmetries of differential equations"
+      ]
+    },
+    {
+      "id": "number-theory",
+      "name": "Number theory",
+      "count": 1205,
+      "displayed_metric_percent": 79,
+      "subtopics": [
+        "Diophantine approximation",
+        "Equidistribution modulo one",
+        "Divisibility and gcd of integers",
+        "Algebraic number theory",
+        "Arithmetic functions and divisors",
+        "Analytic number theory",
+        "Arithmetic properties of power series",
+        "Coding theory",
+        "Möbius inversion and Euler totient identities",
+        "Integer-valued polynomials",
+        "Irrationality and transcendence proofs",
+        "Quadratic reciprocity",
+        "Irreducibility of integer polynomials",
+        "Probabilistic Number Theory",
+        "Continued Fractions",
+        "Lattice-point counting in number theory",
+        "Linear Diophantine equations",
+        "Infinitude of primes",
+        "Geometry of lattice points",
+        "Sums of two squares (Fermat's theorem)",
+        "Positional number systems (binary, balanced ternary, decimal)",
+        "Primality testing and primality certificates",
+        "Algebraic and Transcendental Numbers",
+        "Frobenius coin problem (Sylvester's theorem)",
+        "Representation numbers for sums of squares",
+        "Decimal expansions and digits",
+        "Density of sets of integers",
+        "Well-ordering principle and strong induction",
+        "Bernoulli numbers",
+        "Cryptography",
+        "Elementary constructions with primes and composites",
+        "Nonlinear Diophantine equations",
+        "Multiplicativity of the complex modulus",
+        "Uniqueness of prime factorization"
+      ]
+    },
+    {
+      "id": "mathematical-physics",
+      "name": "Mathematical physics",
+      "count": 659,
+      "displayed_metric_percent": 76,
+      "subtopics": [
+        "Field theory (scalar and vector fields)",
+        "Newtonian and logarithmic potentials; attraction of bodies",
+        "Quantum mechanics",
+        "Yang-Baxter equation",
+        "Physical applications of line, surface integrals and field theory",
+        "Kinematics and dynamics of a material point",
+        "Hamiltonian systems, Poisson brackets and first integrals",
+        "Statics and equilibrium of rigid bodies",
+        "Electrical circuit analysis via Kirchhoff's laws",
+        "Gauge connections and Yang-Mills equations",
+        "Knizhnik-Zamolodchikov equation",
+        "Matrix (first-order system) form of Maxwell's equations",
+        "Motion of a charged particle in an electromagnetic field",
+        "Statistical mechanics"
+      ]
+    },
+    {
+      "id": "numerical-analysis",
+      "name": "Numerical analysis",
+      "count": 1104,
+      "displayed_metric_percent": 73,
+      "subtopics": [
+        "Approximation theory",
+        "Numerical solution and isolation of equations",
+        "Numerical linear algebra",
+        "Interpolatory quadrature rules",
+        "Approximate computation via series",
+        "Approximate integration formulas (rectangle, trapezoid, Simpson)",
+        "Iterative methods for linear systems",
+        "Power-series solutions of ODEs",
+        "Approximate numbers and error estimation",
+        "Accelerating Convergence by the Euler and Kummer Transformations",
+        "Approximate calculation by differentials (linearization)",
+        "Euler-Maclaurin summation",
+        "Computational algorithms for least squares",
+        "Numerical eigenvalue algorithms",
+        "Asymptotics of quadrature errors",
+        "Finite-difference matrices and the discrete Laplacian",
+        "Increments and finite differences of functions",
+        "Numerical integration of ODEs",
+        "Finite-difference methods",
+        "Numerical computation of matrix functions",
+        "Picard's method of successive approximations",
+        "Convergence of quadrature formulas"
+      ]
+    },
+    {
+      "id": "logic-foundations",
+      "name": "Logic & foundations",
+      "count": 1927,
+      "displayed_metric_percent": 73,
+      "subtopics": [
+        "Set theory",
+        "Propositional logic",
+        "Predicate logic",
+        "Model theory",
+        "Proof theory",
+        "Formalizing statements in logic",
+        "Proof systems: natural deduction and sequent calculus",
+        "Syntax of logical formulas and terms",
+        "Axiomatic foundations of geometry"
+      ]
+    },
+    {
+      "id": "optimization",
+      "name": "Optimization",
+      "count": 975,
+      "displayed_metric_percent": 70,
+      "subtopics": [
+        "Convex analysis",
+        "Calculus of variations",
+        "Applied max/min word problems",
+        "Local extrema of functions of several variables",
+        "Applied optimization problems in several variables",
+        "Global extrema on closed domains",
+        "Convex polytopes and linear programming",
+        "Traveling salesperson problem",
+        "Minimizing a quadratic function subject to linear constraints",
+        "Optimal assignment problem (Hungarian method)",
+        "Integer programming"
+      ]
+    },
+    {
+      "id": "techniques",
+      "name": "Techniques",
+      "count": 845,
+      "displayed_metric_percent": 61,
+      "subtopics": [
+        "Proof by contradiction / counterexample construction",
+        "Proof by induction",
+        "Linearity of expectation with indicator variables",
+        "Symmetry / exchangeability argument",
+        "Diagonalization (Cantor/Turing argument)",
+        "Reduction argument",
+        "Extremal / variational technique",
+        "Simulation/construction argument",
+        "Transfinite induction and recursion",
+        "Pigeonhole principle",
+        "Coupling argument",
+        "Probabilistic method",
+        "Computer implementation and computer algebra",
+        "Product automaton construction",
+        "Double counting",
+        "Diagonal argument",
+        "Bijective proof",
+        "Padding argument",
+        "Dovetailing",
+        "Probabilistic proof of an analytic identity",
+        "Locating the error in a fallacious proof",
+        "Computation history method",
+        "Dynamic programming",
+        "Search-to-decision reduction (self-reducibility)",
+        "Tensor power trick (Landau's method)",
+        "Back-and-forth argument",
+        "Exponentiation by repeated squaring",
+        "Divide-and-conquer simulation"
+      ]
+    }
+  ]
+}

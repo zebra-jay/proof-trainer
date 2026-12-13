@@ -3,6 +3,7 @@ import type { SubjectDefinition } from './subjects';
 import type { Technique } from './techniques';
 import type { CapabilityEvidenceSummary } from '../core/learner-evidence';
 import type { CapabilityAssessmentReport } from '../core/retention';
+import type { CoverageAliases, CoverageReport, CoverageTaxonomy } from '../core/corpus-coverage';
 import type {
   ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem,
   AuthorSolutionProvenance, IndependentVerification, ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
@@ -55,6 +56,12 @@ export interface UpcomingItem {
   format: ExerciseFormat;
   topics: string[];
   reason?: QueueSelectionReason;
+}
+
+export interface CoverageInfo {
+  report: CoverageReport;
+  taxonomy: CoverageTaxonomy;
+  aliases: CoverageAliases;
 }
 
 export interface CapabilityProgress extends CapabilityEvidenceSummary {
@@ -176,6 +183,9 @@ export interface Api {
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch): Promise<Settings>;
   listProblems(): Promise<ProblemSummary[]>;
+  getCoverage(): Promise<CoverageInfo>;
+  setCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string, categoryId: string, subtopic: string): Promise<CoverageInfo>;
+  removeCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string): Promise<CoverageInfo>;
   listSlices(): Promise<SliceSummary[]>;
   activateSlice(id: string): Promise<SliceSummary[]>;
   retireSlice(id: string): Promise<SliceSummary[]>;
@@ -202,6 +212,9 @@ export const API_METHODS: Array<keyof Api> = [
   'getSettings',
   'saveSettings',
   'listProblems',
+  'getCoverage',
+  'setCoverageAlias',
+  'removeCoverageAlias',
   'listSlices',
   'activateSlice',
   'retireSlice',

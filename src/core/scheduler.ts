@@ -398,6 +398,13 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       const labels = prerequisiteInfo.unavailable.map((id) => graph.nodes.get(id)?.label ?? id);
       reasons.push(`Prerequisites not covered by another corpus exercise (not blocking): ${labels.slice(0, 3).join(', ')}`);
     }
+    if (prerequisiteInfo.soft.length > 0) {
+      const labels = prerequisiteInfo.soft.map((id) => graph.nodes.get(id)?.label ?? id);
+      reasons.push(`Helpful soft prerequisites not yet demonstrated (not blocking): ${labels.slice(0, 3).join(', ')}`);
+    }
+    if (prerequisiteInfo.unclassified.length > 0) {
+      reasons.push(`Unclassified legacy prerequisite labels (not gates): ${prerequisiteInfo.unclassified.slice(0, 3).join(', ')}`);
+    }
 
     const summary = best.weakHits > 0
       ? `Targets weaker skill (${primaryLabel}) via ${formatLabel(best.fmt)}.`

@@ -90,6 +90,7 @@ describe('atomic-skill learner evidence', () => {
   it('does not count partial, failed, or low-quality results as successful evidence', () => {
     let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', { taskId: 'task-a', outcome: 'partial' }));
     ledger = recordEvidence(ledger, observation('i2', 'independent', { taskId: 'task-b', quality: 0.69 }));
+    ledger = recordEvidence(ledger, observation('i3', 'independent', { taskId: 'task-c', confidence: 0.49 }));
     const summary = summarizeCapability(ledger, 'subgroups', 'definition_use');
     expect(summary.status).toBe('emerging');
     expect(summary.independentSuccessCount).toBe(0);

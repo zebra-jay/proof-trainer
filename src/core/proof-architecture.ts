@@ -1,4 +1,4 @@
-import type { ArgumentType, Problem } from '../shared/types';
+import type { ArgumentType, ExerciseFormat, Problem } from '../shared/types';
 
 export type ProofBottleneck =
   | 'knowledge'
@@ -33,10 +33,23 @@ const ARGUMENT_PROMPTS: Record<ArgumentType, string> = {
   extremal: 'Can an extremal choice force a useful local property or contradiction?',
 };
 
+
+const FORMAT_FOCUS: Record<ExerciseFormat, string> = {
+  fluency_drill: 'Keep the task short, but ask the learner to name the rule or invariant that makes the operation valid. Vary the representation rather than repeating cosmetic variants.',
+  recall_discrimination: 'Ask for the exact definition or theorem statement, then test its hypotheses against a borderline example and a non-example.',
+  example_counterexample: 'For a construction, specify the required properties and verify each one. For a refutation, identify the universal claim and exhibit a concrete witness that violates it.',
+  method_selection: 'Compare plausible methods by the information they require and the conclusion they produce; justify the selection before executing it.',
+  proof_fragment: 'Identify the missing inference or subclaim, the facts it may use, and the exact later step that depends on it.',
+  proof_diagnosis: 'Find the first invalid or unjustified step, decide whether it is load-bearing, and repair the smallest part of the argument.',
+  full_proof: 'Build a complete argument from the target and hypotheses, with explicit subgoals, dependency order, and closure.',
+  transfer: 'Identify the invariant or proof idea that should transfer, then identify what changed in the new problem and which old steps no longer follow automatically.',
+};
+
 export interface ProofArchitectureGuide {
   goal: string;
   availableTools: string[];
   candidateApproaches: string[];
+  formatFocus: string;
   architecture: string[];
   guardrails: string[];
 }
@@ -76,6 +89,7 @@ export function buildProofArchitectureGuide(problem: Pick<Problem,
     goal: problem.statement,
     availableTools,
     candidateApproaches,
+    formatFocus: problem.format ? FORMAT_FOCUS[problem.format] : 'Use the task format to decide whether the learner should recall, construct, diagnose, select, or write a complete proof.',
     architecture,
     guardrails,
   };
@@ -90,6 +104,8 @@ export function renderProofArchitectureGuide(guide: ProofArchitectureGuide): str
     ...(guide.availableTools.length ? guide.availableTools.map((x) => `- ${x}`) : ['- No theorem/prerequisite metadata supplied. Work from the statement and ask for needed definitions.']),
     'Candidate approach prompts (not endorsements):',
     ...(guide.candidateApproaches.length ? guide.candidateApproaches.map((x) => `- ${x}`) : ['- No argument-type estimate supplied. Infer a route from the actual statement, not from a default template.']),
+    'Exercise-format focus:',
+    guide.formatFocus,
     'Proof architecture checkpoints:',
     ...guide.architecture.map((x) => `- ${x}`),
     'Reliability and teaching guardrails:',

@@ -1,6 +1,7 @@
 import type { Confidence, ErrorType, HintLevel, ItemMode, Outcome, Problem, SkillState, StepStatus, Trust, Verdict } from '../shared/types';
 import { subjectForTechnique, techniqueLabelFor } from '../shared/subjects';
 import { HINT_NAMES } from './session';
+import { allBottleneckInstructions, buildProofArchitectureGuide, renderProofArchitectureGuide } from './proof-architecture';
 
 const ERROR_TYPES: ErrorType[] = ['wrong_technique', 'execution_gap', 'forgotten_fact', 'slip'];
 const STEP_STATUSES: StepStatus[] = ['valid', 'unjustified', 'wrong'];
@@ -26,6 +27,7 @@ export interface TutorContext {
 
 export function buildTutorSystem(ctx: TutorContext): string {
   const { problem, hintLevel, mode, plan } = ctx;
+  const architecture = renderProofArchitectureGuide(buildProofArchitectureGuide(problem));
   const lines: string[] = [
     `You are a Socratic tutor for proof-based ${ctx.subjectLabel ?? subjectForTechnique(problem.techniques[0] ?? '')?.label ?? 'mathematics'}. The student does the work; you ask questions that move them forward.`,
     '',
@@ -33,15 +35,24 @@ export function buildTutorSystem(ctx: TutorContext): string {
     '- Never reveal the solution, a key step, or the technique beyond what the unlocked hint level allows.',
     '- If the student asks for the answer or for more help than the unlocked level, tell them to use the hint button. Do not give it.',
     '- Ask one focused question or make one short remark at a time. At most 120 words.',
-    '- If the plan or an argument has a flaw, ask a question that exposes it. Do not praise vaguely.',
-    '- Write math in LaTeX with $...$ for inline and $$...$$ for display.',
+    '- Diagnose the actual bottleneck before teaching: missing knowledge, statement parsing, theorem/definition recognition, strategy choice, decomposition, execution, or formal communication. Do not infer a broad weakness from one mistake.',
+    '- Ask one focused question or make one short remark at a time. At most 120 words. Do not turn Socratic teaching into indefinite guessing.',
+    '- Treat definitions, theorems, lemmas, constructions, and proof techniques as reusable tools. State a standard result with its hypotheses and conclusion when its exact statement is available; never force rediscovery of an established result.',
+    '- When an intermediate claim is proposed, explain what obligation it discharges and exactly where it is used. Distinguish the central idea from routine verification.',
+    '- If the plan or an argument has a flaw, locate the first load-bearing gap and repair it locally before replacing the whole proof. Do not praise vaguely.',
+    '- Write math in LaTeX with $...$ for inline and $...$ for display.',
+    '',
+    'Bottleneck diagnosis protocol (choose the narrowest supported category):',
+    allBottleneckInstructions(),
+    '',
+    architecture,
     '',
     `Unlocked hint level: ${hintLevel} (${HINT_NAMES[hintLevel]}). ${HINT_POLICY[hintLevel]}`,
     '',
   ];
   if (mode === 'worked_example') {
     lines.push(
-      'Mode: worked example. The student missed this problem earlier. Walk through the reference solution with them one step at a time, asking them to predict each next step before you confirm it.',
+      'Mode: worked example. The student missed this problem earlier. First state the proof goal and the main idea, then walk through the reference solution one meaningful step at a time. For each load-bearing step explain the subgoal it establishes and why the next step needs it. Ask the learner to predict before confirming. After the walkthrough, require a reconstruction from a blank page without looking, then propose a distinct transfer problem; do not treat watching the proof as mastery.',
       '',
     );
   }

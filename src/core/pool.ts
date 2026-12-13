@@ -1,7 +1,7 @@
 import { techniqueLabelFor } from '../shared/subjects';
 import type { ExerciseFormat, Problem, ProblemSource, SkillState } from '../shared/types';
 import type { ProblemState } from './scheduler';
-import { resolveConcept, type KnowledgeGraph } from './graph';
+import type { KnowledgeGraph } from './graph';
 
 export const EXERCISE_FORMATS: ExerciseFormat[] = [
   'fluency_drill',
@@ -84,6 +84,10 @@ export function problemTopics(problem: Pick<Problem, 'topics' | 'techniques'>): 
 }
 
 /** Return canonical concept keys exercised or taught by a problem across topics, techniques, skills, and theorems. */
+function resolveGraphConcept(graph: KnowledgeGraph, raw: string): string | undefined {
+  return graph.lookup.get(normalizeConceptKey(raw));
+}
+
 export function problemConceptKeys(
   problem: Pick<Problem, 'topics' | 'techniques' | 'profile'>,
   labelFor: (id: string) => string = techniqueLabelFor,
@@ -98,7 +102,7 @@ export function problemConceptKeys(
   ];
   const keys = new Set<string>();
   for (const entry of raw) {
-    const k = graph ? (resolveConcept(graph, entry) ?? normalizeConceptKey(entry)) : normalizeConceptKey(entry);
+    const k = graph ? (resolveGraphConcept(graph, entry) ?? normalizeConceptKey(entry)) : normalizeConceptKey(entry);
     if (k) keys.add(k);
   }
   return keys;
@@ -224,7 +228,7 @@ export function buildLearnerConceptMastery(
   };
 
   for (const [tech, sk] of skills.entries()) {
-    const keys = [tech, labelFor(tech)].map((raw) => graph ? (resolveConcept(graph, raw) ?? normalizeConceptKey(raw)) : normalizeConceptKey(raw)).filter(Boolean);
+    const keys = [tech, labelFor(tech)].map((raw) => graph ? (resolveGraphConcept(graph, raw) ?? normalizeConceptKey(raw)) : normalizeConceptKey(raw)).filter(Boolean);
     const misses = sk.recent.filter((r) => r === 'miss').length;
     const partials = sk.recent.filter((r) => r === 'partial').length;
     const demonstrated = sk.level >= 2 || sk.recent.some((r) => r === 'hit' || r === 'partial');

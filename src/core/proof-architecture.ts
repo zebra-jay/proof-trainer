@@ -1,13 +1,4 @@
-import type { ArgumentType, ExerciseFormat, Problem } from '../shared/types';
-
-export type ProofBottleneck =
-  | 'knowledge'
-  | 'parsing'
-  | 'recognition'
-  | 'strategy'
-  | 'decomposition'
-  | 'execution'
-  | 'communication';
+import type { ArgumentType, ExerciseFormat, Problem, ProofBottleneck } from '../shared/types';
 
 const BOTTLENECK_GUIDANCE: Record<ProofBottleneck, string> = {
   knowledge: 'Check the exact definition, theorem, or construction the learner needs. Supply a concise reusable statement with hypotheses and conclusion when it is available from a trusted source; do not make the learner rediscover a standard result.',

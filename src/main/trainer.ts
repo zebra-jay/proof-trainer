@@ -412,8 +412,24 @@ export class Trainer {
     });
   }
 
-  private isProblemInEligiblePool(problem: Problem | null): boolean {
-    if (!problem || assessCorpusAdmission(problem).status !== 'qualified') return false;
+
+  private eligibleCandidateProblems(): Problem[] {
+    const slices = this.store.listSlices();
+    const activeSliceIds = new Set(slices.filter((slice) => slice.status === 'active').map((slice) => slice.id));
+    const stableSliceIds = new Set(slices.filter((slice) => slice.status === 'stable').map((slice) => slice.id));
+    const states = this.store.allStates();
+    return this.store.allProblems().filter((problem) => {
+      if (assessCorpusAdmission(problem).status !== 'candidate') return false;
+      if (!problem.sliceId) return false;
+      if (activeSliceIds.has(problem.sliceId)) return true;
+      return stableSliceIds.has(problem.sliceId) && (states.get(problem.id)?.attempts ?? 0) > 0;
+    });
+  }
+
+  private isProblemInEligiblePool(problem: Problem | null, allowCandidate = false): boolean {
+    if (!problem) return false;
+    const admission = assessCorpusAdmission(problem).status;
+    if (admission === 'blocked' || (admission !== 'qualified' && !allowCandidate)) return false;
     if (!problem.sliceId) return false;
     const slice = this.store.getSlice(problem.sliceId);
     if (!slice) return false;
@@ -435,7 +451,10 @@ export class Trainer {
         mix: existing.mix ?? this.deriveMix(existing.queue),
       };
     }
-    const problems = this.eligiblePoolProblems();
+    const coreProblems = this.eligiblePoolProblems();
+    // Candidates are a separate fallback, used only when there is no eligible qualified-core material.
+    const candidateOnly = coreProblems.length === 0;
+    const problems = candidateOnly ? this.eligibleCandidateProblems() : coreProblems;
     const portfolio = buildPortfolioQueue({
       problems,
       states: this.store.allStates(),
@@ -446,8 +465,26 @@ export class Trainer {
       attemptedToday: new Set(),
       labelFor: (id) => this.techniqueLabel(id),
     });
-    this.store.putSession(date, portfolio.queue, false, portfolio.mix);
-    return { date, queue: portfolio.queue, switched: false, mix: portfolio.mix };
+    const queue = candidateOnly ? portfolio.queue.map((item) => {
+      const problem = this.store.getProblem(item.problemId);
+      const decision = problem ? assessCorpusAdmission(problem) : null;
+      return {
+        ...item,
+        candidate: true,
+        reason: {
+          summary: 'Candidate practice — not admitted to the qualified core.',
+          reasons: [
+            ...(decision?.reasons ?? ['Problem is not in the qualified corpus.']),
+            ...(item.reason?.reasons ?? []),
+          ],
+          topics: item.reason?.topics ?? (problem ? problemTopics(problem) : []),
+          format: item.reason?.format ?? (problem ? inferExerciseFormat(problem) : 'full_proof'),
+          prerequisitesMet: item.reason?.prerequisitesMet ?? true,
+        },
+      };
+    }) : portfolio.queue;
+    this.store.putSession(date, queue, false, portfolio.mix);
+    return { date, queue, switched: false, mix: portfolio.mix };
   }
 
   private deriveMix(queue: QueueItem[]): SessionMixSummary {
@@ -464,7 +501,7 @@ export class Trainer {
 
   private remaining(queue: QueueItem[], attempts: AttemptRow[]): QueueItem[] {
     const done = new Set(attempts.filter((a) => a.phase === 'done').map(itemKey));
-    return queue.filter((i) => !done.has(itemKey(i)) && this.isProblemInEligiblePool(this.store.getProblem(i.problemId)));
+    return queue.filter((i) => !done.has(itemKey(i)) && this.isProblemInEligiblePool(this.store.getProblem(i.problemId), i.candidate === true));
   }
 
   private label(i: QueueItem): string {

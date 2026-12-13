@@ -60,6 +60,38 @@ async function solve(h: ReturnType<typeof setup>, selfGrade: 'hit' | 'partial' |
 }
 
 
+describe('evidence-based capability progress', () => {
+  it('exposes only observed atomic capabilities with independent and retention status', async () => {
+    const h = setup();
+    expect((await h.trainer.today()).capabilityProgress).toEqual([]);
+
+    await h.trainer.addProblem(np('progress-1'));
+    await h.trainer.addProblem(np('progress-2'));
+    const first = await solve(h);
+    await h.trainer.finishAttempt(first.a.id, null, false);
+    const afterOne = (await h.trainer.today()).capabilityProgress;
+    expect(afterOne).toHaveLength(1);
+    expect(afterOne[0]).toMatchObject({
+      nodeId: 'subgroups',
+      dimension: 'execution',
+      status: 'emerging',
+      independentSuccessCount: 1,
+      distinctIndependentTasks: 1,
+      retention: { stage: 'scheduled' },
+      transfer: 'none',
+    });
+
+    const second = await solve(h);
+    await h.trainer.finishAttempt(second.a.id, null, false);
+    const afterTwo = (await h.trainer.today()).capabilityProgress;
+    expect(afterTwo[0]).toMatchObject({
+      status: 'demonstrated',
+      independentSuccessCount: 2,
+      distinctIndependentTasks: 2,
+    });
+  });
+});
+
 describe('persistent learner evidence from real attempts', () => {
   it('records independent execution evidence only for exactly resolved canonical skills', async () => {
     const h = setup();

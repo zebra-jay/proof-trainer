@@ -7,6 +7,7 @@ import {
 import { buildPortfolioQueue, reviewCard, type ProblemState } from './scheduler';
 import { buildGraph } from './graph';
 import { emptyProblemProfileVector } from './profile-vector';
+import { EMPTY_EVIDENCE_LEDGER, recordEvidence } from './learner-evidence';
 
 const NOW = new Date('2026-12-12T10:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -238,6 +239,85 @@ describe('portfolio scheduler', () => {
     const ids = result.queue.map((item) => item.problemId);
     expect(ids).toContain('p3');
     expect(ids.filter((id) => id === 'p1' || id === 'p2')).toHaveLength(1);
+  });
+
+  it('ranks candidates by demand fit to the matching learner capability, not one global level', () => {
+    const goodFit = emptyProblemProfileVector();
+    goodFit.strategicDemand = {
+      value: 0.45, confidence: 0.95, source: 'human_review', rationale: 'Moderate method-selection demand.',
+    };
+    const poorFit = emptyProblemProfileVector();
+    poorFit.strategicDemand = {
+      value: 0.9, confidence: 0.95, source: 'human_review', rationale: 'Very high method-selection demand.',
+    };
+    const problems = [
+      makeProblem('fit', {
+        statement: 'Prove that the intersection of two subgroups is a subgroup.',
+        format: 'full_proof', difficulty: 2, profileVector: goodFit,
+      }),
+      makeProblem('over-demand', {
+        statement: 'Show that the centralizer of a subset in a group is a subgroup.',
+        format: 'full_proof', difficulty: 2, profileVector: poorFit,
+      }),
+    ];
+    const learnerEvidence = recordEvidence(EMPTY_EVIDENCE_LEDGER, {
+      id: 'strategy-evidence',
+      nodeId: 'subgroups',
+      dimension: 'strategy',
+      taskId: 'strategy-task',
+      kind: 'independent',
+      outcome: 'success',
+      assistance: 'none',
+      confidence: 0.9,
+      quality: 0.9,
+      occurredAt: NOW.toISOString(),
+      provenance: { source: 'problem_attempt', sourceId: 'strategy-attempt' },
+    });
+    const result = buildPortfolioQueue({
+      problems,
+      states: new Map(),
+      skills: new Map([['subgroup_test', { technique: 'subgroup_test', level: 2, recent: ['hit'] }]]),
+      now: NOW,
+      budgetMinutes: 20,
+      rng: () => 0.5,
+      learnerEvidence,
+    });
+    expect(result.queue[0].problemId).toBe('fit');
+    expect(result.queue[0].reason.reasons.some((reason) => reason.includes('strategicDemand'))).toBe(true);
+  });
+
+  it('softly penalizes reviewed effort estimates that exceed the standard slot', () => {
+    const long = emptyProblemProfileVector();
+    long.strategicDemand = {
+      value: 0.45, confidence: 0.95, source: 'human_review', rationale: 'Same strategy demand.',
+    };
+    long.estimatedEffortMinutes = {
+      value: 50, confidence: 0.95, source: 'human_review', rationale: 'Extended proof.',
+    };
+    const short = emptyProblemProfileVector();
+    short.strategicDemand = {
+      value: 0.45, confidence: 0.95, source: 'human_review', rationale: 'Same strategy demand.',
+    };
+    short.estimatedEffortMinutes = {
+      value: 15, confidence: 0.95, source: 'author_solution', rationale: 'Short proof.',
+    };
+    const problems = [
+      makeProblem('long', { statement: 'Prove the intersection of two subgroups is a subgroup.', format: 'full_proof', difficulty: 2, profileVector: long }),
+      makeProblem('short', { statement: 'Show the centralizer of a subset is a subgroup.', format: 'full_proof', difficulty: 2, profileVector: short }),
+    ];
+    const ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, {
+      id: 'strategy-effort',
+      nodeId: 'subgroups', dimension: 'strategy', taskId: 'strategy-effort-task',
+      kind: 'independent', outcome: 'success', assistance: 'none', confidence: 0.9, quality: 0.9,
+      occurredAt: NOW.toISOString(), provenance: { source: 'problem_attempt', sourceId: 'strategy-effort-attempt' },
+    });
+    const result = buildPortfolioQueue({
+      problems, states: new Map(),
+      skills: new Map([['subgroup_test', { technique: 'subgroup_test', level: 2, recent: ['hit'] }]]),
+      now: NOW, budgetMinutes: 20, rng: () => 0.5, learnerEvidence: ledger,
+    });
+    expect(result.queue[0].problemId).toBe('short');
+    expect(result.queue[0].reason.reasons.some((reason) => reason.includes('Reviewed effort estimate'))).toBe(true);
   });
 
   it('handles a narrow single-topic corpus sensibly without fabricating breadth', () => {

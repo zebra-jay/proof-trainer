@@ -221,12 +221,12 @@ export function validateProblemProfileVector(
       }
     });
   }
-  const concrete = vector.concretePrerequisites.value;
-  const soft = vector.softPrerequisites.value;
+  const concrete = vector.concretePrerequisites?.value;
+  const soft = vector.softPrerequisites?.value;
   if (Array.isArray(concrete) && Array.isArray(soft)) {
-    const concreteIds = new Set(concrete.map((item) => item.nodeId));
+    const concreteIds = new Set(concrete.flatMap((item) => item && typeof item.nodeId === 'string' ? [item.nodeId] : []));
     for (const item of soft) {
-      if (concreteIds.has(item.nodeId)) {
+      if (item && typeof item.nodeId === 'string' && concreteIds.has(item.nodeId)) {
         issues.push({ path: 'softPrerequisites', message: `Prerequisite ${item.nodeId} cannot be both concrete and soft.` });
       }
     }

@@ -8,6 +8,7 @@ import type { ProblemState, StoredCard } from '../core/scheduler';
 import { subjectForTechnique, type SubjectDefinition } from '../shared/subjects';
 import { MAX_ACTIVE_SLICES, type MaterialSlice, type SliceStatus } from '../core/materials';
 import { canonicalStatementKey, inferExerciseFormat, problemSources } from '../core/pool';
+import { recordEvidence, type EvidenceLedger, type LearnerEvidence } from '../core/learner-evidence';
 
 export type DB = Database.Database;
 
@@ -34,6 +35,12 @@ CREATE TABLE IF NOT EXISTS attempts (
   plan_technique TEXT, plan_text TEXT, solution_text TEXT, self_grade TEXT, verdict TEXT, verdict_withheld TEXT,
   outcome TEXT, error_type TEXT, disputed INTEGER NOT NULL DEFAULT 0, calibration TEXT
 );
+CREATE TABLE IF NOT EXISTS learner_evidence (
+  id TEXT PRIMARY KEY, node_id TEXT NOT NULL, dimension TEXT NOT NULL, task_id TEXT NOT NULL,
+  kind TEXT NOT NULL, outcome TEXT NOT NULL, assistance TEXT NOT NULL, confidence REAL NOT NULL,
+  quality REAL, occurred_at TEXT NOT NULL, provenance_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learner_evidence_node_dimension ON learner_evidence(node_id, dimension, occurred_at);
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT, attempt_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, ts TEXT NOT NULL
 );
@@ -340,6 +347,51 @@ export class Store {
   }
   recentFinished(limit: number): AttemptRow[] {
     return this.db.prepare('SELECT * FROM attempts WHERE phase = ? ORDER BY ended_at DESC LIMIT ?').all('done', limit).map((r) => this.toAttempt(r)).reverse();
+  }
+
+
+  /** Reconstruct the immutable learner-evidence ledger from its append-only rows. */
+  getLearnerEvidenceLedger(): EvidenceLedger {
+    const rows = this.db.prepare('SELECT * FROM learner_evidence ORDER BY occurred_at, id').all() as Array<{
+      id: string; node_id: string; dimension: string; task_id: string; kind: string; outcome: string;
+      assistance: string; confidence: number; quality: number | null; occurred_at: string; provenance_json: string;
+    }>;
+    return {
+      version: 1,
+      observations: rows.map((row) => ({
+        id: row.id,
+        nodeId: row.node_id,
+        dimension: row.dimension as LearnerEvidence['dimension'],
+        taskId: row.task_id,
+        kind: row.kind as LearnerEvidence['kind'],
+        outcome: row.outcome as LearnerEvidence['outcome'],
+        assistance: row.assistance as LearnerEvidence['assistance'],
+        confidence: row.confidence,
+        quality: row.quality,
+        occurredAt: row.occurred_at,
+        provenance: JSON.parse(row.provenance_json) as LearnerEvidence['provenance'],
+      })),
+    };
+  }
+
+  /**
+   * Persist the attempt transition and its evidence append in one SQLite transaction.
+   * Every observation is revalidated against the ledger read inside that transaction.
+   */
+  updateAttemptWithEvidence(attempt: AttemptRow, observations: LearnerEvidence[]): void {
+    const commit = this.db.transaction((row: AttemptRow, items: LearnerEvidence[]) => {
+      this.updateAttempt(row);
+      let ledger = this.getLearnerEvidenceLedger();
+      const insert = this.db.prepare('INSERT INTO learner_evidence(id, node_id, dimension, task_id, kind, outcome, assistance, confidence, quality, occurred_at, provenance_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+      for (const item of items) {
+        ledger = recordEvidence(ledger, item);
+        insert.run(
+          item.id, item.nodeId, item.dimension, item.taskId, item.kind, item.outcome,
+          item.assistance, item.confidence, item.quality, item.occurredAt, JSON.stringify(item.provenance),
+        );
+      }
+    });
+    commit(attempt, observations);
   }
 
   addMessage(attemptId: string, m: ChatMessage): void {

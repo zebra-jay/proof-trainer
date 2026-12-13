@@ -1353,6 +1353,47 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "discrepancy",
+                  "rejected"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verifierKind": {
+                "enum": [
+                  "human",
+                  "human_plus_tool"
+                ]
+              },
+              "verifier": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verifiedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "method": {
+                "not": {
+                  "const": "none"
+                }
+              },
+              "evidenceRefs": {
+                "minItems": 1
+              }
+            }
+          }
         }
       ]
     }

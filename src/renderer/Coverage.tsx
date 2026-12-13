@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { CoverageInfo } from '../shared/api';
+import type { CoverageInfo, ProblemSummary } from '../shared/api';
 import type { CoverageAliasTarget } from '../core/corpus-coverage';
 import { normalizeCoverageLabel } from '../core/corpus-coverage';
 
@@ -32,8 +32,9 @@ function aliasValue(value: string | CoverageAliasTarget, info: CoverageInfo): st
   return matches.length === 1 ? matches[0] : '';
 }
 
-export function CoveragePanel({ info, onChange }: {
+export function CoveragePanel({ info, problems, onChange }: {
   info: CoverageInfo | null;
+  problems: ProblemSummary[];
   onChange: (info: CoverageInfo) => void;
 }) {
   const [selected, setSelected] = useState<Record<string, string>>({});
@@ -120,6 +121,16 @@ export function CoveragePanel({ info, onChange }: {
           </div>
         </details>
       ))}
+
+      {report.unclassifiedProblemIds.length > 0 && (
+        <details style={{ marginTop: 14 }}>
+          <summary className="sub">Unclassified problems ({report.unclassifiedProblemIds.length})</summary>
+          {report.unclassifiedProblemIds.map((id) => {
+            const problem = problems.find((item) => item.id === id);
+            return <p className="sub" key={id}>{problem ? `${problem.book} ${problem.number}` : id}</p>;
+          })}
+        </details>
+      )}
 
       <h3 style={{ marginTop: 16 }}>Unmapped labels — review exact aliases</h3>
       {report.unmappedLabels.length === 0 ? (

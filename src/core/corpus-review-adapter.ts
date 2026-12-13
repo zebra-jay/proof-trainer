@@ -1,11 +1,14 @@
 import type {
   ArgumentType,
+  AuthorSolutionProvenance,
   ExerciseFormat,
+  IndependentVerification,
   ProfileEstimate,
   ProfileEvidenceSource,
   ProblemProfileVector,
 } from '../shared/types';
 import { emptyProblemProfileVector, validateProblemProfileVector } from './profile-vector';
+import { assessCorpusAdmission } from './admission';
 
 export type ReviewEstimateSource = 'model_estimate' | 'human_review' | 'author_solution' | 'unknown';
 
@@ -47,6 +50,30 @@ export interface CorpusReviewPrerequisite {
   evidenceRefs: string[];
 }
 
+export interface CorpusReviewSolutionSource {
+  sourceType: 'author_published' | 'instructor_provided' | 'user_supplied';
+  author: string;
+  workTitle: string;
+  editionOrVersion: string;
+  exerciseNumber: string;
+  page?: string | null;
+  section?: string | null;
+  sourceLocation?: string | null;
+  permissionStatus: 'public_domain' | 'open_license' | 'permission_granted' | 'user_owned' | 'unknown' | 'restricted';
+  licenseName?: string | null;
+  permissionReference?: string | null;
+}
+
+export interface CorpusReviewIndependentVerification {
+  status: 'not_reviewed' | 'verified' | 'discrepancy' | 'rejected';
+  verifierKind: 'none' | 'human' | 'human_plus_tool';
+  verifier: string | null;
+  verifiedAt: string | null;
+  method: 'none' | 'independent_redo' | 'source_cross_check' | 'formal_checker' | 'expert_review' | 'other';
+  evidenceRefs: string[];
+  note: string;
+}
+
 export interface CorpusReviewSolutionAssessment {
   status: 'not_assessed' | 'appears_valid' | 'possible_gap' | 'incorrect' | 'unclear';
   reviewerKind: 'model' | 'human' | 'none';
@@ -72,6 +99,8 @@ export interface CorpusReviewProblem {
   statementLocator: string;
   solution: string | null;
   solutionLocator: string | null;
+  solutionSource: CorpusReviewSolutionSource | null;
+  independentVerification: CorpusReviewIndependentVerification;
   extractionNotes: string[];
   profile: {
     format: ReviewEstimate<ExerciseFormat>;
@@ -124,6 +153,8 @@ export interface CorpusReviewProjection {
   statementLocator: string;
   solution: string | null;
   solutionLocator: string | null;
+  solutionProvenance: AuthorSolutionProvenance | null;
+  independentVerification: IndependentVerification;
   profileVector: ProblemProfileVector;
   formatSuggestion: ProfileEstimate<ExerciseFormat>;
   overallDifficulty: ProfileEstimate<number>;
@@ -145,7 +176,7 @@ export interface CorpusReviewProjection {
   reviewFlags: string[];
   reviewRun: CorpusReviewDocument['reviewRun'];
   admission: {
-    status: 'candidate' | 'blocked';
+    status: 'qualified' | 'candidate' | 'blocked';
     reasons: string[];
   };
 }

@@ -8,7 +8,7 @@ import type { DiagnosticState, NextProbe, Placement, ProbeOutcome, ProbeResult }
 import type { AssistanceLevel, CapabilityDimension } from '../core/learner-evidence';
 import type {
   ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem,
-  AuthorSolutionProvenance, ExerciseFormat, IndependentVerification, ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
+  AuthorSolutionProvenance, IndependentVerification, ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
 } from './types';
 
 export interface Settings {

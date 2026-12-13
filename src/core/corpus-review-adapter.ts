@@ -329,6 +329,84 @@ function validateTeaching(value: unknown, path: string): CorpusReviewTeaching {
   };
 }
 
+function validateSolutionSource(
+  value: unknown,
+  solution: string | null,
+  solutionLocator: string | null,
+  path: string,
+): CorpusReviewSolutionSource | null {
+  if (solution === null) {
+    if (value !== null) throw new Error(`${path} must be null when no solution is supplied.`);
+    return null;
+  }
+  if (!isRecord(value)) throw new Error(`${path} must identify the source of the supplied solution.`);
+  if (!solutionLocator?.trim()) throw new Error(`${path} requires a non-empty solution locator.`);
+  const sourceTypes = ['author_published', 'instructor_provided', 'user_supplied'];
+  const permissionStatuses = ['public_domain', 'open_license', 'permission_granted', 'user_owned', 'unknown', 'restricted'];
+  if (!sourceTypes.includes(String(value.sourceType))) throw new Error(`${path}.sourceType is invalid.`);
+  if (!permissionStatuses.includes(String(value.permissionStatus))) throw new Error(`${path}.permissionStatus is invalid.`);
+  const optionalText = (key: string): string | null | undefined => {
+    const item = value[key];
+    if (item === undefined) return undefined;
+    if (item !== null && typeof item !== 'string') throw new Error(`${path}.${key} must be text or null.`);
+    return item as string | null;
+  };
+  return {
+    sourceType: value.sourceType as CorpusReviewSolutionSource['sourceType'],
+    author: requireText(value.author, `${path}.author`),
+    workTitle: requireText(value.workTitle, `${path}.workTitle`),
+    editionOrVersion: requireText(value.editionOrVersion, `${path}.editionOrVersion`),
+    exerciseNumber: requireText(value.exerciseNumber, `${path}.exerciseNumber`),
+    page: optionalText('page'),
+    section: optionalText('section'),
+    sourceLocation: optionalText('sourceLocation') ?? solutionLocator,
+    permissionStatus: value.permissionStatus as CorpusReviewSolutionSource['permissionStatus'],
+    licenseName: optionalText('licenseName'),
+    permissionReference: optionalText('permissionReference'),
+  };
+}
+
+function validateIndependentVerification(value: unknown, path: string): CorpusReviewIndependentVerification {
+  if (!isRecord(value)) throw new Error(`${path} must be an explicit independent-verification record.`);
+  const statuses = ['not_reviewed', 'verified', 'discrepancy', 'rejected'];
+  const verifierKinds = ['none', 'human', 'human_plus_tool'];
+  const methods = ['none', 'independent_redo', 'source_cross_check', 'formal_checker', 'expert_review', 'other'];
+  if (!statuses.includes(String(value.status))) throw new Error(`${path}.status is invalid.`);
+  if (!verifierKinds.includes(String(value.verifierKind))) throw new Error(`${path}.verifierKind is invalid.`);
+  if (!methods.includes(String(value.method))) throw new Error(`${path}.method is invalid.`);
+  const verifier = value.verifier;
+  const verifiedAt = value.verifiedAt;
+  if (verifier !== null && typeof verifier !== 'string') throw new Error(`${path}.verifier must be text or null.`);
+  if (verifiedAt !== null && (typeof verifiedAt !== 'string' || !Number.isFinite(Date.parse(verifiedAt)))) {
+    throw new Error(`${path}.verifiedAt must be a valid timestamp or null.`);
+  }
+  if (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim())) {
+    throw new Error(`${path}.evidenceRefs must contain non-empty source locators.`);
+  }
+  if (typeof value.note !== 'string') throw new Error(`${path}.note must be text.`);
+  if (value.status === 'not_reviewed') {
+    if (value.verifierKind !== 'none' || value.method !== 'none') {
+      throw new Error(`${path}: not_reviewed records must use verifierKind=none and method=none.`);
+    }
+  } else {
+    if (value.verifierKind === 'none' || typeof verifier !== 'string' || !verifier.trim()) {
+      throw new Error(`${path}: reviewed records require a named human verifier.`);
+    }
+    if (typeof verifiedAt !== 'string' || !Number.isFinite(Date.parse(verifiedAt)) || value.method === 'none' || value.evidenceRefs.length === 0) {
+      throw new Error(`${path}: reviewed records require a timestamp, method, and evidence reference.`);
+    }
+  }
+  return {
+    status: value.status as CorpusReviewIndependentVerification['status'],
+    verifierKind: value.verifierKind as CorpusReviewIndependentVerification['verifierKind'],
+    verifier: verifier as string | null,
+    verifiedAt: verifiedAt as string | null,
+    method: value.method as CorpusReviewIndependentVerification['method'],
+    evidenceRefs: [...value.evidenceRefs] as string[],
+    note: value.note,
+  };
+}
+
 function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
   const path = `problems[${index}]`;
   if (!isRecord(problem)) throw new Error(`${path} must be an object.`);
@@ -342,6 +420,9 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
   if (!isRecord(problem.teaching)) throw new Error(`${path}.teaching must be an object.`);
   const solutionLocator = problem.solutionLocator;
   if (solutionLocator !== null && typeof solutionLocator !== 'string') throw new Error(`${path}.solutionLocator must be text or null.`);
+  const solutionLocatorValue = solutionLocator as string | null;
+  const solutionSource = validateSolutionSource(problem.solutionSource, solution as string | null, solutionLocatorValue, `${path}.solutionSource`);
+  const independentVerification = validateIndependentVerification(problem.independentVerification, `${path}.independentVerification`);
   const assessment = problem.solutionAssessment;
   if (!isRecord(assessment)) throw new Error(`${path}.solutionAssessment must be an object.`);
   const statuses = ['not_assessed', 'appears_valid', 'possible_gap', 'incorrect', 'unclear'];
@@ -356,7 +437,9 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
     statement: requireText(problem.statement, `${path}.statement`),
     statementLocator: requireText(problem.statementLocator, `${path}.statementLocator`),
     solution: solution as string | null,
-    solutionLocator: solutionLocator as string | null,
+    solutionLocator: solutionLocatorValue,
+    solutionSource,
+    independentVerification,
     extractionNotes: [...problem.extractionNotes] as string[],
     profile: {
       format: formatEstimate(profile.format, `${path}.profile.format`),

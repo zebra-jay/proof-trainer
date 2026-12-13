@@ -120,7 +120,37 @@ describe('task selection', () => {
     const noneLeft = selectTransferTask(l, g, 'cosets', 'execution', 'near', pool.filter((t) => t.templateGroup === 'T-A'));
     expect(noneLeft.task).toBeNull();
   });
-});
+
+  it('never selects tasks marked ineligible by prerequisite or corpus gating', () => {
+    const tasks = [
+      task('c1', ['cosets'], 'T-A'),
+      task('c2', ['cosets'], 'T-A'),
+      { ...task('blocked', ['cosets'], 'T-B'), eligible: false },
+      { ...task('ready', ['cosets'], 'T-C'), eligible: true },
+    ];
+    expect(selectColdTask(l, 'cosets', 'execution', tasks).task?.id).toBe('ready');
+    expect(selectTransferTask(l, g, 'cosets', 'execution', 'near', tasks).task?.id).toBe('ready');
+  });
+
+  it('blocks transfer when prior task template history or the new task group is unknown', () => {
+    const missingPrior = [
+      task('c1', ['cosets']),
+      task('c2', ['cosets'], 'T-A'),
+      task('new', ['cosets'], 'T-B'),
+    ];
+    const blocked = selectTransferTask(l, g, 'cosets', 'execution', 'near', missingPrior);
+    expect(blocked.task).toBeNull();
+    expect(blocked.reasons[0]).toMatch(/earlier tasks lack/);
+
+    const noNewGroup = [
+      task('c1', ['cosets'], 'T-A'),
+      task('c2', ['cosets'], 'T-A'),
+      task('new', ['cosets']),
+    ];
+    expect(selectTransferTask(l, g, 'cosets', 'execution', 'near', noNewGroup).task).toBeNull();
+  });
+
+ });
 
 describe('transfer needs and planning', () => {
   const demonstrated = (node: string) => [
@@ -167,35 +197,6 @@ describe('transfer needs and planning', () => {
     expect(planAssessments(EMPTY_EVIDENCE_LEDGER, g, [], D(1))).toEqual([]);
   });
 });
-
-  it('never selects tasks marked ineligible by prerequisite or corpus gating', () => {
-    const tasks = [
-      task('c1', ['cosets'], 'T-A'),
-      task('c2', ['cosets'], 'T-A'),
-      { ...task('blocked', ['cosets'], 'T-B'), eligible: false },
-      { ...task('ready', ['cosets'], 'T-C'), eligible: true },
-    ];
-    expect(selectColdTask(l, 'cosets', 'execution', tasks).task?.id).toBe('ready');
-    expect(selectTransferTask(l, g, 'cosets', 'execution', 'near', tasks).task?.id).toBe('ready');
-  });
-
-  it('blocks transfer when prior task template history or the new task group is unknown', () => {
-    const missingPrior = [
-      task('c1', ['cosets']),
-      task('c2', ['cosets'], 'T-A'),
-      task('new', ['cosets'], 'T-B'),
-    ];
-    const blocked = selectTransferTask(l, g, 'cosets', 'execution', 'near', missingPrior);
-    expect(blocked.task).toBeNull();
-    expect(blocked.reasons[0]).toMatch(/earlier tasks lack/);
-
-    const noNewGroup = [
-      task('c1', ['cosets'], 'T-A'),
-      task('c2', ['cosets'], 'T-A'),
-      task('new', ['cosets']),
-    ];
-    expect(selectTransferTask(l, g, 'cosets', 'execution', 'near', noNewGroup).task).toBeNull();
-  });
 
 describe('evidence construction and downgrades', () => {
   const base = ledgerOf(

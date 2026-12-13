@@ -104,7 +104,7 @@ A correct answer after substantial hints is not equivalent to an independent col
 
 ## 3. Current implementation snapshot
 
-**Verified against `main` at commit `d32098118681a845bec902450f358ff3a59dc1b0` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
+**Verified against `main` at commit `a5adf649e777450b2ffff39d1d28db242aa71cff` on 2026-12-13.** This is a point-in-time snapshot. Re-check live PRs, CI, and issue #15 before acting.
 
 ### Implemented or merged on main
 
@@ -145,7 +145,7 @@ A green result described in a PR body is not a substitute for checking the live 
 - **Learner evidence is not yet fully persistent or connected to attempts.** PR #21 supplies a pure ledger; PR #26 supplies a pure verdict adapter; PR #28 proposes append-time guards. The runtime attempt-completion and database integration remain outstanding.
 - **Diagnostic placement is not yet wired into the app.** The pure graph-based module from PR #23 is on main; corpus-backed probes, persistence, and scheduler/UI integration remain outstanding.
 - **Proof-architecture guidance is partially implemented.** PR #24 adds a deterministic scaffold and tutor prompt instructions on main, but structured bottleneck evidence and actual curated transfer-queue selection remain outstanding.
-- **Retention/transfer assessment is not yet wired into sessions, persistence, or UI.** PR #25 is a pure planner/builder; its append-time invariants are separately proposed in PR #28.
+- **Retention/transfer assessment is not yet wired into sessions, persistence, or UI.** The pure planner/builder from PR #25 is on main; its append-time invariants are separately proposed in PR #28.
 - **The multidimensional profile vector is not yet persisted or used by import review/scheduling.** PR #27 is a pure model/adapter; the scalar legacy difficulty still exists in the live problem schema.
 - **Corpus coverage is not yet exposed in the application.** PR #29 is a pure report over supplied problem metadata; real Library wiring and reviewed alias management remain outstanding.
 - **There is no complete resumable, multi-source ingestion and human-review workflow.** The repository has JSON/PDF import foundations, but not a verified, large, deduplicated corpus with author solutions and provenance at scale.
@@ -182,10 +182,10 @@ Historical PT-01–PT-14 references in earlier PRs and issue #15 remain historic
 | PT-15 | Diagnostic placement | **Merged** in PR #23. Pure module exists; remaining work is corpus-backed probe supply, persistence, and scheduler/UI wiring. |
 | PT-16 | Proof-architecture tutoring | **Merged** in PR #24. Pure scaffold and tutor prompt changes exist; remaining work is structured bottleneck evidence and curated transfer-queue wiring. |
 | PT-17 | Corpus ingestion, review, and coverage | **Not yet integrated.** Coordinate with PT-13 and the repository owner before touching importers. An unreviewed whole-book PDF importer patch was reported locally by the owner; it overlaps `pdfimport.ts`, trainer/import UI, API, and preload files. |
-| PT-18 | Retention, cold retrieval, and transfer | **PR #25 open.** Pure planner exists; remaining work is persistence and session/UI integration. PR #28 separately hardens ledger append invariants. |
+| PT-18 | Retention, cold retrieval, and transfer | **Merged** in PR #25. Pure planner exists; remaining work is persistence and session/UI integration. PR #28 separately hardens ledger append invariants. |
 | PT-19 | Pedagogical evaluation fixtures | **Claimed/in progress in issue #15** at the snapshot time. Check the lease and branch before touching `src/core/evaluation/` or `docs/EVALUATION.md`. |
 | PT-20 | End-to-end integration and release validation | **Not started.** After the contracts land, exercise realistic corpus imports and complete sessions; report exact commands/platforms. |
-| PT-21 | Tutor verdict → learner evidence adapter | **PR #26 open.** Pure adapter exists; runtime attempt-completion wiring remains. |
+| PT-21 | Tutor verdict → learner evidence adapter | **Merged** in PR #26. Pure adapter exists; runtime attempt-completion wiring remains. |
 | PT-22 | Multidimensional problem-profile vector | **PR #27 open.** Pure model exists; persistence, import/review integration, and scheduling use remain. |
 | PT-23 | Append-time evidence invariants | **PR #28 open.** Retained/transfer guards proposed in the ledger; CI not confirmed at snapshot time. |
 | PT-24 | Taxonomy-to-corpus coverage matrix | **PR #29 open.** Pure coverage report exists; Library integration and reviewed alias workflow remain. |

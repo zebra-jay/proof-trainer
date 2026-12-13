@@ -186,7 +186,7 @@ export const CHAPTER_ONE_UNITS: StudyUnit[] = [
         'Remove the members of A from U.',
         'The remaining elements are exactly those in U but not in A.'
       ],
-      conclusion: 'Aᶜ = U \\setminus A = {2, 4, 6}.'
+      conclusion: 'Aᶜ = U ∖ A = {2, 4, 6}.'
     },
     proofTool: {
       title: 'Track the ambient universe',
@@ -317,18 +317,18 @@ export const CHAPTER_ONE_UNITS: StudyUnit[] = [
     printedPage: '5–6',
     goal: 'Turn set-operation identities into statements about membership and prove equality by two directions.',
     exposition: [
-      'The difference A \\setminus B contains the elements that are in A but not in B. Relative to a fixed universe, this is the same as intersecting A with the complement of B: A \\setminus B = A ∩ Bᶜ.',
+      'The difference A ∖ B contains the elements that are in A but not in B. Relative to a fixed universe, this is the same as intersecting A with the complement of B: A ∖ B = A ∩ Bᶜ.',
       'Set identities are not arbitrary symbol manipulations. Each law is a compact statement that two membership conditions are logically equivalent. Commutativity, associativity, distributivity, and De Morgan laws can all be justified from the definitions.',
       'For equality, the standard proof architecture is double containment. Element chasing makes the logical work explicit: start with an arbitrary element, unpack the operations, and show it satisfies the other side.'
     ],
     example: {
-      prompt: 'Let A = {1, 2, 3} and B = {2, 4}. Find A \\setminus B and explain the membership condition.',
+      prompt: 'Let A = {1, 2, 3} and B = {2, 4}. Find A ∖ B and explain the membership condition.',
       steps: [
         'An element must first belong to A.',
         'It must also fail to belong to B.',
         'Of 1, 2, and 3, only 2 is removed because it belongs to B.'
       ],
-      conclusion: 'A \\setminus B = {1, 3}, and x ∈ A \\setminus B exactly when x ∈ A and x ∉ B.'
+      conclusion: 'A ∖ B = {1, 3}, and x ∈ A ∖ B exactly when x ∈ A and x ∉ B.'
     },
     proofTool: {
       title: 'Element chasing for set equality',
@@ -345,12 +345,12 @@ export const CHAPTER_ONE_UNITS: StudyUnit[] = [
       'A counterexample can disprove a proposed identity; test small finite sets.'
     ],
     pitfalls: [
-      'Reversing A \\setminus B and B \\setminus A.',
+      'Reversing A ∖ B and B ∖ A.',
       'Applying a distributive or complement law without preserving parentheses.',
       'Proving only one direction of a set equality.'
     ],
     check: {
-      prompt: 'Which membership statement is equivalent to x ∈ A \\setminus B?',
+      prompt: 'Which membership statement is equivalent to x ∈ A ∖ B?',
       choices: ['x ∈ A or x ∈ B', 'x ∈ A and x ∈ B', 'x ∈ A and x ∉ B', 'x ∉ A and x ∈ B'],
       answerIndex: 2,
       explanation: 'Difference keeps exactly the elements that pass the membership test for A and fail the membership test for B.'

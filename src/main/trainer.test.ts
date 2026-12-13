@@ -7,7 +7,7 @@ import { API_METHODS } from '../shared/api';
 import type { NewProblem } from '../shared/types';
 import { openDb, Store } from './db';
 import type { LlmFn, LlmRequest } from './llm';
-import { Trainer } from './trainer';
+import { localDate, Trainer } from './trainer';
 
 const judgeJson = (
   holds: boolean,
@@ -95,6 +95,58 @@ describe('structured bottleneck evidence integration', () => {
     expect(h.store.getEvidenceLedger().observations).toMatchObject([
       { nodeId: 'subgroups', dimension: 'execution', kind: 'independent', outcome: 'success' },
     ]);
+  });
+});
+
+describe('scheduled retention and transfer assessments', () => {
+  it('schedules a delayed cold retention check and records retained evidence', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('retention-task', { templateGroup: 'subgroup-template-a' }));
+    const first = await solve(h);
+    await h.trainer.finishAttempt(first.a.id, null, false);
+
+    const now = h.clock.advance(2 * 24 * 60);
+    await h.trainer.today();
+    const session = h.store.getSession(localDate(now))!;
+    expect(session.queue.some((item) => item.assessment?.kind === 'retention')).toBe(true);
+
+    const second = await solve(h);
+    await h.trainer.finishAttempt(second.a.id, null, false);
+    expect(h.store.getEvidenceLedger().observations).toMatchObject([
+      { kind: 'independent', taskId: first.a.problem.id },
+      { kind: 'retained', taskId: second.a.problem.id, provenance: { source: 'delayed_review' } },
+    ]);
+  });
+
+  it('schedules near transfer on a distinct reviewed template and records transfer evidence', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('transfer-a', { templateGroup: 'subgroup-template-a' }));
+    await h.trainer.addProblem(np('transfer-b', { templateGroup: 'subgroup-template-b' }));
+    await h.trainer.addProblem(np('transfer-c', { templateGroup: 'subgroup-template-c' }));
+
+    const first = await solve(h);
+    await h.trainer.finishAttempt(first.a.id, null, false);
+    const second = await solve(h);
+    await h.trainer.finishAttempt(second.a.id, null, false);
+    expect(first.a.problem.id).not.toBe(second.a.problem.id);
+
+    const now = h.clock.advance(24 * 60);
+    await h.trainer.today();
+    const session = h.store.getSession(localDate(now))!;
+    const transferItem = session.queue.find((item) => item.assessment?.kind === 'transfer_near');
+    expect(transferItem).toBeDefined();
+    expect(transferItem?.assessment).toMatchObject({ nodeId: 'subgroups', dimension: 'execution', scope: 'near' });
+
+    const third = await solve(h);
+    expect(third.a.problem.id).toBe(transferItem?.problemId);
+    await h.trainer.finishAttempt(third.a.id, null, false);
+    const transferEvidence = h.store.getEvidenceLedger().observations.find((item) => item.kind === 'transfer');
+    expect(transferEvidence).toMatchObject({
+      nodeId: 'subgroups',
+      dimension: 'execution',
+      taskId: third.a.problem.id,
+      provenance: { source: 'transfer_task', note: 'scope=near' },
+    });
   });
 });
 

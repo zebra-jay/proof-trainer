@@ -56,7 +56,7 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('why the next step needs it');
     expect(prompt).toContain('reconstruction from a blank page');
     expect(prompt).toContain('distinct transfer exercise');
-    expect(prompt).toContain('do not treat watching the proof as mastery');
+    expect(prompt).toContain('Do not treat watching the proof as mastery');
   });
 
   it('handles problems without profiles without fabricating theorem or method metadata', () => {

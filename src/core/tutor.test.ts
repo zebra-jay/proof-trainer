@@ -64,6 +64,31 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('Do not treat watching or reconstructing a displayed proof as mastery');
   });
 
+  it('applies learner preferences as soft teaching guidance, not mastery evidence or curriculum gates', () => {
+    const prompt = buildTutorSystem({
+      problem: problem(), hintLevel: 4, mode: 'cold', plan: null, learnerSummary: '',
+      preferences: {
+        version: 1,
+        topicInterests: ['graph theory'],
+        topicAvoidances: ['school algebra'],
+        explanationDepth: 'detailed',
+        theoryTiming: 'deeper_when_needed',
+        hintStyle: 'direct_hints',
+        problemVariety: 'broad_mix',
+        repetition: 'targeted_only',
+        challengeEmphasis: 'strategic',
+        explainLoadBearingMoves: true,
+        showProofDependencyMaps: true,
+        encourageBlankPageReconstruction: true,
+        additionalNotes: 'Prefer concrete examples before abstraction.',
+      },
+    });
+    expect(prompt).toContain('Topic interests (soft preference, not a curriculum order): graph theory');
+    expect(prompt).toContain('Topic avoidances (soft preference, not a hard exclusion): school algebra');
+    expect(prompt).toContain('Never infer mastery, weakness, prerequisite knowledge, or capability');
+    expect(prompt).toContain('Prefer concrete examples before abstraction.');
+  });
+
   it('reviews blank-page reconstruction as retrieval practice, not independent mastery evidence', () => {
     const prompt = buildTutorSystem({
       problem: problem(), hintLevel: 4, mode: 'worked_example', plan: null, learnerSummary: '',

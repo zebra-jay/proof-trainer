@@ -23,7 +23,7 @@ import { MAX_PROBLEMS_PER_IMPORT, normalizeNumber } from '../core/importer';
 import { parseProblemFile } from '../core/problem-file';
 import { assessCorpusAdmission } from '../core/admission';
 import { buildGraph, resolveConcept, SEED_NODES, SEED_EDGES } from '../core/graph';
-import { recordTutorVerdictEvidence } from '../core/tutor-evidence';
+import { capabilityDimensionForBottleneck, recordTutorVerdictEvidence } from '../core/tutor-evidence';
 import { summarizeEvidence } from '../core/learner-evidence';
 import { assessmentReport } from '../core/retention';
 import type { AttemptRow, Store } from './db';
@@ -840,13 +840,20 @@ export class Trainer {
     // unknown labels, or custom concepts into the canonical learner model.
     let evidenceObservations = [] as ReturnType<typeof recordTutorVerdictEvidence>['observations'];
     const nodeIds = a.verdict && !disputed ? canonicalEvidenceNodes(p) : [];
-    if (a.verdict && !disputed && nodeIds.length > 0) {
+    // A successful proof demonstrates execution. A failed proof is attributed only
+    // to the judge's explicit narrow bottleneck; absent diagnosis means no guess.
+    const evidenceDimension = a.verdict?.holds
+      ? 'execution'
+      : a.verdict?.bottleneck
+        ? capabilityDimensionForBottleneck(a.verdict.bottleneck)
+        : null;
+    if (a.verdict && !disputed && nodeIds.length > 0 && evidenceDimension) {
       const assistance = a.hintLevel === 0 ? 'none' : a.hintLevel >= 4 ? 'solution' : 'hint';
       evidenceObservations = recordTutorVerdictEvidence({
         ledger: this.store.getEvidenceLedger(),
         verdict: a.verdict,
         nodeIds,
-        dimension: 'execution',
+        dimension: evidenceDimension,
         taskId: p.id,
         attemptId: a.id,
         assistance,

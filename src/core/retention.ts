@@ -50,6 +50,8 @@ export interface AssessmentTask {
   /** Template/variant family; tasks in one group are near-duplicates for transfer purposes. */
   templateGroup?: string;
   format?: string;
+  /** False when known hard prerequisites are unmet or the problem is outside the qualified active pool. */
+  eligible?: boolean;
 }
 
 export type TransferScope = 'near' | 'far';
@@ -235,7 +237,7 @@ function usedFormats(ledger: EvidenceLedger, nodeId: string, dimension: Capabili
 export function selectColdTask(
   ledger: EvidenceLedger, nodeId: string, dimension: CapabilityDimension, tasks: AssessmentTask[],
 ): { task: AssessmentTask | null; weaker: boolean; reasons: string[] } {
-  const candidates = tasks.filter((t) => t.nodeIds.includes(nodeId)).sort((a, b) => a.id.localeCompare(b.id));
+  const candidates = tasks.filter((t) => t.eligible !== false && t.nodeIds.includes(nodeId)).sort((a, b) => a.id.localeCompare(b.id));
   if (!candidates.length) return { task: null, weaker: false, reasons: [`No task in the pool exercises ${nodeId}.`] };
   const used = usedTasks(ledger, nodeId, dimension);
   const templates = usedTemplates(ledger, nodeId, dimension, tasks);
@@ -259,13 +261,19 @@ export function selectTransferTask(
   ledger: EvidenceLedger, graph: KnowledgeGraph, nodeId: string, dimension: CapabilityDimension, scope: TransferScope, tasks: AssessmentTask[],
 ): { task: AssessmentTask | null; reasons: string[] } {
   const used = usedTasks(ledger, nodeId, dimension);
+  const byId = taskById(tasks);
+  const missingHistoryTemplate = [...used].some((id) => !byId.get(id)?.templateGroup);
+  if (missingHistoryTemplate) {
+    return { task: null, reasons: ['Transfer is blocked because earlier tasks lack reviewed template-group metadata; distinctness cannot be verified.'] };
+  }
   const templates = usedTemplates(ledger, nodeId, dimension, tasks);
   const formats = usedFormats(ledger, nodeId, dimension, tasks);
   const area = graph.nodes.get(nodeId)?.area;
   let cands = tasks
-    .filter((t) => t.nodeIds.includes(nodeId) && !used.has(t.id) && !(t.templateGroup && templates.has(t.templateGroup)))
+    .filter((t) => t.eligible !== false && t.nodeIds.includes(nodeId) && !!t.templateGroup &&
+      !used.has(t.id) && !templates.has(t.templateGroup!))
     .sort((a, b) => a.id.localeCompare(b.id));
-  if (!cands.length) return { task: null, reasons: ['No distinct task (different exercise and template) is available for this concept.'] };
+  if (!cands.length) return { task: null, reasons: ['No eligible distinct task with a reviewed, unused template group is available for this concept.'] };
   if (scope === 'far') {
     const far = cands.filter((t) => t.nodeIds.some((n) => n !== nodeId && graph.nodes.get(n)?.area !== undefined && graph.nodes.get(n)?.area !== area));
     if (!far.length) return { task: null, reasons: ['No distinct task combines this concept with another area, as far transfer requires.'] };
@@ -369,9 +377,13 @@ export function buildAssessmentEvidence(
       }
     } else {
       const used = usedTasks(ledger, o.nodeId, o.dimension);
+      const byId = taskById(tasks);
       const templates = usedTemplates(ledger, o.nodeId, o.dimension, tasks);
+      const missingHistoryTemplate = [...used].some((id) => !byId.get(id)?.templateGroup);
       if (used.has(o.task.id)) down('independent', 'This exact task was already used for this capability, so it is not transfer.');
-      else if (o.task.templateGroup && templates.has(o.task.templateGroup)) down('independent', 'Same template group as earlier work, so it is near-duplicate practice, not transfer.');
+      else if (!o.task.templateGroup) down('independent', 'Transfer requires an explicit reviewed template-group identity for the new task.');
+      else if (missingHistoryTemplate) down('independent', 'Earlier tasks lack reviewed template-group metadata, so distinctness cannot be verified.');
+      else if (templates.has(o.task.templateGroup)) down('independent', 'Same template group as earlier work, so it is near-duplicate practice, not transfer.');
     }
   }
   const evidence: LearnerEvidence = {

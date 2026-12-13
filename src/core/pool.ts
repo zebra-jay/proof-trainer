@@ -1,6 +1,7 @@
 import { techniqueLabelFor } from '../shared/subjects';
 import type { ExerciseFormat, Problem, ProblemSource, SkillState } from '../shared/types';
 import type { ProblemState } from './scheduler';
+import { resolveConcept, type KnowledgeGraph } from './graph';
 
 export const EXERCISE_FORMATS: ExerciseFormat[] = [
   'fluency_drill',
@@ -86,6 +87,7 @@ export function problemTopics(problem: Pick<Problem, 'topics' | 'techniques'>): 
 export function problemConceptKeys(
   problem: Pick<Problem, 'topics' | 'techniques' | 'profile'>,
   labelFor: (id: string) => string = techniqueLabelFor,
+  graph?: KnowledgeGraph,
 ): Set<string> {
   const raw: string[] = [
     ...(problem.topics ?? []),
@@ -96,7 +98,7 @@ export function problemConceptKeys(
   ];
   const keys = new Set<string>();
   for (const entry of raw) {
-    const k = normalizeConceptKey(entry);
+    const k = graph ? (resolveConcept(graph, entry) ?? normalizeConceptKey(entry)) : normalizeConceptKey(entry);
     if (k) keys.add(k);
   }
   return keys;
@@ -187,10 +189,11 @@ export interface ConceptMastery {
 export function buildCorpusConceptIndex(
   problems: Problem[],
   labelFor: (id: string) => string = techniqueLabelFor,
+  graph?: KnowledgeGraph,
 ): Map<string, Set<string>> {
   const index = new Map<string, Set<string>>();
   for (const p of problems) {
-    for (const key of problemConceptKeys(p, labelFor)) {
+    for (const key of problemConceptKeys(p, labelFor, graph)) {
       let set = index.get(key);
       if (!set) {
         set = new Set<string>();
@@ -208,6 +211,7 @@ export function buildLearnerConceptMastery(
   states: Map<string, ProblemState>,
   skills: Map<string, SkillState>,
   labelFor: (id: string) => string = techniqueLabelFor,
+  graph?: KnowledgeGraph,
 ): Map<string, ConceptMastery> {
   const mastery = new Map<string, ConceptMastery>();
   const ensure = (key: string): ConceptMastery => {
@@ -220,7 +224,7 @@ export function buildLearnerConceptMastery(
   };
 
   for (const [tech, sk] of skills.entries()) {
-    const keys = [normalizeConceptKey(tech), normalizeConceptKey(labelFor(tech))].filter(Boolean);
+    const keys = [tech, labelFor(tech)].map((raw) => graph ? (resolveConcept(graph, raw) ?? normalizeConceptKey(raw)) : normalizeConceptKey(raw)).filter(Boolean);
     const misses = sk.recent.filter((r) => r === 'miss').length;
     const partials = sk.recent.filter((r) => r === 'partial').length;
     const demonstrated = sk.level >= 2 || sk.recent.some((r) => r === 'hit' || r === 'partial');
@@ -235,7 +239,7 @@ export function buildLearnerConceptMastery(
   for (const p of problems) {
     const st = states.get(p.id);
     if (!st || st.attempts === 0) continue;
-    const keys = problemConceptKeys(p, labelFor);
+    const keys = problemConceptKeys(p, labelFor, graph);
     for (const key of keys) {
       const entry = ensure(key);
       if (st.lastOutcome === 'hit' || st.lastOutcome === 'partial') entry.demonstrated = true;
@@ -251,22 +255,83 @@ export function buildLearnerConceptMastery(
  * Return prerequisites that are known to be taught in the corpus yet not demonstrated by the learner.
  * Unknown/external prerequisites do not deadlock the learner.
  */
+export interface PrerequisiteStatus {
+  /** Canonical concept IDs that are taught elsewhere in the corpus but not yet demonstrated. */
+  unmet: string[];
+  /** Free-text prerequisite labels that do not resolve to a canonical concept. Never used as hard gates. */
+  unresolved: string[];
+  /** Known canonical prerequisites with no other exercise in this corpus to teach them. */
+  unavailable: string[];
+}
+
+/**
+ * Resolve hard prerequisites against the canonical graph.
+ *
+ * A problem's graph concepts inherit their direct graph prerequisites. Explicit
+ * profile.prerequisites are also hard requirements when they resolve to a graph
+ * node. Skills, theorems, and topics describe what an exercise uses or develops;
+ * they are not themselves prerequisite declarations.
+ *
+ * Unknown labels and graph concepts absent from the corpus are reported but do
+ * not block scheduling. This prevents incomplete metadata or a narrow corpus
+ * from deadlocking the learner.
+ */
+export function prerequisiteStatus(
+  problem: Problem,
+  corpusIndex: Map<string, Set<string>>,
+  mastery: Map<string, ConceptMastery>,
+  graph: KnowledgeGraph,
+  labelFor: (id: string) => string = techniqueLabelFor,
+): PrerequisiteStatus {
+  const required = new Set<string>();
+  const unresolved = new Set<string>();
+  const unavailable = new Set<string>();
+
+  for (const concept of problemConceptKeys(problem, labelFor, graph)) {
+    if (graph.nodes.has(concept)) {
+      for (const prerequisite of graph.prereqs.get(concept) ?? []) required.add(prerequisite);
+    }
+  }
+
+  for (const raw of problem.profile?.prerequisites ?? []) {
+    const canonical = resolveConcept(graph, raw);
+    if (canonical) required.add(canonical);
+    else if (raw.trim()) unresolved.add(raw.trim());
+  }
+
+  const unmet: string[] = [];
+  for (const id of required) {
+    const providers = corpusIndex.get(id);
+    const hasOtherProvider = !!providers && [...providers].some((providerId) => providerId !== problem.id);
+    if (!hasOtherProvider) {
+      unavailable.add(id);
+      continue;
+    }
+    if (!mastery.get(id)?.demonstrated) unmet.push(id);
+  }
+
+  return {
+    unmet: [...unmet].sort(),
+    unresolved: [...unresolved].sort(),
+    unavailable: [...unavailable].sort(),
+  };
+}
+
+/** Compatibility helper for callers that only need the canonical hard-gate IDs. */
 export function unmetPrerequisites(
   problem: Problem,
   corpusIndex: Map<string, Set<string>>,
   mastery: Map<string, ConceptMastery>,
+  graph?: KnowledgeGraph,
+  labelFor: (id: string) => string = techniqueLabelFor,
 ): string[] {
-  const prereqs = problem.profile?.prerequisites ?? [];
-  const unmet: string[] = [];
-  for (const raw of prereqs) {
-    const key = normalizeConceptKey(raw);
-    if (!key) continue;
-    const providers = corpusIndex.get(key);
-    if (!providers) continue;
-    // Only gate when other problems in the corpus teach this prerequisite and it has not been demonstrated.
-    const hasOtherProvider = [...providers].some((id) => id !== problem.id);
-    if (!hasOtherProvider) continue;
-    if (!mastery.get(key)?.demonstrated) unmet.push(raw);
+  if (!graph) {
+    const prereqs = problem.profile?.prerequisites ?? [];
+    return prereqs.filter((raw) => {
+      const key = normalizeConceptKey(raw);
+      const providers = corpusIndex.get(key);
+      return !!providers && [...providers].some((id) => id !== problem.id) && !mastery.get(key)?.demonstrated;
+    });
   }
-  return unmet;
+  return prerequisiteStatus(problem, corpusIndex, mastery, graph, labelFor).unmet;
 }

@@ -71,8 +71,15 @@ export function assessChallengeFit(
   labelFor?: (id: string) => string,
 ): ChallengeFit {
   const vector: ProblemProfileVector | null | undefined = problem.profileVector;
-  if (!vector || !ledger || ledger.observations.length === 0) {
-    return { score: null, signals: [], effortMinutes: null, effortConfidence: null };
+  if (!vector) return { score: null, signals: [], effortMinutes: null, effortConfidence: null };
+
+  const effort = vector.estimatedEffortMinutes;
+  const effortKnown = effort.value !== null && effort.source !== 'unknown' &&
+    effort.confidence !== null && effort.confidence >= MIN_PROFILE_CONFIDENCE;
+  const effortMinutes = effortKnown ? effort.value : null;
+  const effortConfidence = effortKnown ? effort.confidence : null;
+  if (!ledger || ledger.observations.length === 0) {
+    return { score: null, signals: [], effortMinutes, effortConfidence };
   }
 
   const concepts = problemConceptKeys(problem, labelFor, graph);
@@ -114,14 +121,10 @@ export function assessChallengeFit(
     }
   }
 
-  const effort = vector.estimatedEffortMinutes;
-  const effortKnown = effort.value !== null && effort.source !== 'unknown' &&
-    effort.confidence !== null && effort.confidence >= MIN_PROFILE_CONFIDENCE;
-
   return {
     score: totalWeight > 0 ? Math.max(0, Math.min(1, 1 - weightedDistance / totalWeight)) : null,
     signals,
-    effortMinutes: effortKnown ? effort.value : null,
-    effortConfidence: effortKnown ? effort.confidence : null,
+    effortMinutes,
+    effortConfidence,
   };
 }

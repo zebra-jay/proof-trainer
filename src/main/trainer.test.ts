@@ -469,6 +469,22 @@ describe('author-solution corpus admission', () => {
     expect(store.getProblem(candidate.id)?.solution).toBe('Proof of candidate.');
   });
 
+  it('uses an explicitly labelled candidate fallback only when no qualified-core item is available', async () => {
+    const { trainer } = setup();
+    await trainer.addProblem(np('candidate-only', {
+      solution: null,
+      solutionProvenance: null,
+      independentVerification: null,
+    }));
+    const today = await trainer.today();
+    expect(today.upcoming).toHaveLength(1);
+    expect(today.upcoming[0].reason?.summary).toContain('Candidate practice');
+    const attempt = await trainer.startAttempt();
+    expect(attempt).not.toBeNull();
+    expect(attempt?.referenceSolution).toBeNull();
+    expect(attempt?.selectionReason?.summary).toContain('Candidate practice');
+  });
+
   it('persists author provenance, independent verification, and assistance separately', async () => {
     const { trainer, store } = setup();
     const problem = await trainer.addProblem(np('metadata', {

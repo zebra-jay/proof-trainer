@@ -24,6 +24,7 @@ import {
 } from '../core/tutor';
 import { MAX_PROBLEMS_PER_IMPORT, normalizeNumber } from '../core/importer';
 import { parseProblemFile } from '../core/problem-file';
+import { parseLearnerPreferences, validateLearnerPreferences, type LearnerPreferences } from '../core/learner-preferences';
 import { assessCorpusAdmission } from '../core/admission';
 import { buildGraph, resolveConcept, SEED_NODES, SEED_EDGES } from '../core/graph';
 import { capabilityDimensionForBottleneck, recordTutorVerdictEvidence } from '../core/tutor-evidence';
@@ -158,6 +159,16 @@ export class Trainer {
       this.store.setSetting('stuckCapMinutes', String(Math.round(patch.stuckCapMinutes)));
     }
     return this.getSettings();
+  }
+
+  async getLearnerPreferences(): Promise<LearnerPreferences> {
+    return parseLearnerPreferences(this.store.getSetting('learnerPreferences'));
+  }
+
+  async saveLearnerPreferences(value: LearnerPreferences): Promise<LearnerPreferences> {
+    const preferences = validateLearnerPreferences(value);
+    this.store.setSetting('learnerPreferences', JSON.stringify(preferences));
+    return preferences;
   }
 
   private createSlice(subjectId: string, book: string, section: string): { id: string; status: 'active' | 'queued' } {
@@ -962,6 +973,7 @@ export class Trainer {
       learnerSummary: this.summary(),
       subjectLabel: this.subjectForTechnique(problem.techniques[0] ?? '')?.label ?? 'mathematics',
       techniqueLabel: (id) => this.techniqueLabel(id),
+      preferences: parseLearnerPreferences(this.store.getSetting('learnerPreferences')),
     });
     try {
       const reply = await this.deps.llm({ system, messages: msgs, maxTokens: 600 });

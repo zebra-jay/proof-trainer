@@ -4,6 +4,8 @@ import type { Technique } from './techniques';
 import type { CapabilityEvidenceSummary } from '../core/learner-evidence';
 import type { CapabilityAssessmentReport } from '../core/retention';
 import type { CoverageAliases, CoverageReport, CoverageTaxonomy } from '../core/corpus-coverage';
+import type { DiagnosticState, NextProbe, Placement, ProbeOutcome, ProbeResult } from '../core/diagnostic';
+import type { AssistanceLevel, CapabilityDimension } from '../core/learner-evidence';
 import type {
   ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem,
   AuthorSolutionProvenance, IndependentVerification, ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
@@ -56,6 +58,28 @@ export interface UpcomingItem {
   format: ExerciseFormat;
   topics: string[];
   reason?: QueueSelectionReason;
+}
+
+export interface DiagnosticProblem {
+  id: string;
+  book: string;
+  number: string;
+  statement: string;
+  solution: string | null;
+  format: ExerciseFormat;
+  nodeId: string;
+  nodeLabel: string;
+  dimension: CapabilityDimension;
+}
+
+export interface DiagnosticInfo {
+  state: DiagnosticState | null;
+  placement: Placement | null;
+  next: NextProbe | null;
+  currentProblem: DiagnosticProblem | null;
+  lastResult: ProbeResult | null;
+  lastAnsweredProblem: DiagnosticProblem | null;
+  availableProbeCount: number;
 }
 
 export interface CoverageInfo {
@@ -186,6 +210,10 @@ export interface Api {
   getCoverage(): Promise<CoverageInfo>;
   setCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string, categoryId: string, subtopic: string): Promise<CoverageInfo>;
   removeCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string): Promise<CoverageInfo>;
+  getDiagnostic(): Promise<DiagnosticInfo>;
+  startDiagnostic(maxProbes?: number): Promise<DiagnosticInfo>;
+  submitDiagnosticResult(probeId: string, outcome: ProbeOutcome, assistance: AssistanceLevel): Promise<DiagnosticInfo>;
+  cancelDiagnostic(): Promise<DiagnosticInfo>;
   listSlices(): Promise<SliceSummary[]>;
   activateSlice(id: string): Promise<SliceSummary[]>;
   retireSlice(id: string): Promise<SliceSummary[]>;
@@ -215,6 +243,10 @@ export const API_METHODS: Array<keyof Api> = [
   'getCoverage',
   'setCoverageAlias',
   'removeCoverageAlias',
+  'getDiagnostic',
+  'startDiagnostic',
+  'submitDiagnosticResult',
+  'cancelDiagnostic',
   'listSlices',
   'activateSlice',
   'retireSlice',

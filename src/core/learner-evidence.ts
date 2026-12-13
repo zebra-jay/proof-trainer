@@ -184,6 +184,7 @@ export function recordEvidence(ledger: EvidenceLedger, evidence: LearnerEvidence
 /**
  * Summarize one node/dimension conservatively.
  *
+ * A successful observation must have quality >= 0.7 and confidence >= 0.5.
  * Demonstrated: at least two successful independent observations on distinct tasks.
  * Durable: demonstrated plus at least one successful delayed-retention observation
  * and one successful transfer observation. Partial/failure/assisted evidence remains

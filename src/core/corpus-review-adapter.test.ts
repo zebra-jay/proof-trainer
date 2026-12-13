@@ -20,7 +20,7 @@ function estimate<T>(value: T | null, source: ReviewEstimate<T>['source'] = valu
 function document(): CorpusReviewDocument {
   return {
     format: 'proof-trainer-corpus-review',
-    version: 1,
+    version: 2,
     source: {
       sourceId: 'artin-2e',
       kind: 'textbook',
@@ -272,6 +272,17 @@ describe('corpus-review adapter', () => {
     const badSource = document();
     (badSource.source as { kind: string }).kind = 'webpage_guess';
     expect(() => projectCorpusReviewDocument(badSource)).toThrow(/source.kind/);
+  });
+
+  it('reads legacy v1 records as candidate-only when provenance fields are absent', () => {
+    const legacy = document();
+    legacy.version = 1;
+    delete (legacy.problems[0] as Partial<typeof legacy.problems[0]>).solutionSource;
+    delete (legacy.problems[0] as Partial<typeof legacy.problems[0]>).independentVerification;
+    const [projection] = projectCorpusReviewDocument(legacy);
+    expect(projection.solutionProvenance).toBeNull();
+    expect(projection.independentVerification.status).toBe('not_reviewed');
+    expect(projection.admission.status).toBe('candidate');
   });
 
   it('parses JSON and reports malformed files without partial projections', () => {

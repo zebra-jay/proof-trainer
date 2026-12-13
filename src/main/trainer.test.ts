@@ -941,6 +941,65 @@ describe('guards', () => {
   });
 });
 
+describe('adaptive diagnostic workflow', () => {
+  it('requires qualified single-concept material and persists a bounded diagnostic', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('candidate-only', {
+      solutionProvenance: { sourceType: 'author_published', author: 'A', workTitle: 'W', editionOrVersion: '1', exerciseNumber: '1', page: '1', permissionStatus: 'unknown' },
+    }));
+    expect((await h.trainer.getDiagnostic()).availableProbeCount).toBe(0);
+    await expect(h.trainer.startDiagnostic()).rejects.toThrow(/No qualified/);
+
+    await h.trainer.addProblem(np('qualified-subgroup'));
+    const started = await h.trainer.startDiagnostic(1);
+    expect(started.state?.maxProbes).toBe(1);
+    expect(started.currentProblem).toMatchObject({ nodeId: 'subgroups', dimension: 'execution' });
+    expect((await h.trainer.getDiagnostic()).state?.id).toBe(started.state?.id);
+  });
+
+  it('records self-reported assistance as assisted evidence and stops at budget', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('diagnostic-assisted'));
+    const started = await h.trainer.startDiagnostic(1);
+    const probeId = started.next!.probe.id;
+    const result = await h.trainer.submitDiagnosticResult(probeId, 'success', 'hint');
+    expect(result.placement?.status).toBe('budget_exhausted');
+    expect(result.currentProblem).toBeNull();
+    const ledger = h.store.getEvidenceLedger();
+    expect(ledger.observations).toHaveLength(1);
+    expect(ledger.observations[0]).toMatchObject({
+      nodeId: 'subgroups', dimension: 'execution', kind: 'assisted', assistance: 'hint',
+      provenance: { source: 'diagnostic', sourceId: started.state!.id },
+    });
+    expect((await h.trainer.getDiagnostic()).state?.results).toHaveLength(1);
+    await expect(h.trainer.submitDiagnosticResult(probeId, 'success', 'none')).rejects.toThrow(/no longer the current/);
+  });
+
+  it('writes only direct probe evidence, never graph placement inferences', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('diagnostic-independent'));
+    const started = await h.trainer.startDiagnostic(1);
+    const result = await h.trainer.submitDiagnosticResult(started.next!.probe.id, 'success', 'none');
+    expect(result.placement?.known).toContain('subgroups');
+    expect(h.store.getEvidenceLedger().observations).toHaveLength(1);
+    expect(h.store.getEvidenceLedger().observations[0]).toMatchObject({
+      nodeId: 'subgroups', kind: 'independent', outcome: 'success',
+      provenance: { source: 'diagnostic' },
+    });
+  });
+
+  it('cancels the active diagnostic without deleting observations already recorded', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('diagnostic-cancel'));
+    const started = await h.trainer.startDiagnostic(2);
+    await h.trainer.submitDiagnosticResult(started.next!.probe.id, 'partial', 'none');
+    const before = h.store.getEvidenceLedger().observations;
+    const cancelled = await h.trainer.cancelDiagnostic();
+    expect(cancelled.state).toBeNull();
+    expect(h.store.getEvidenceLedger().observations).toEqual(before);
+  });
+});
+
 describe('preload', () => {
   it('lists exactly the methods the main process registers', () => {
     const src = readFileSync(new URL('./preload.ts', import.meta.url), 'utf8');

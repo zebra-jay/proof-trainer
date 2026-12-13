@@ -10,7 +10,7 @@ export interface CorpusAdmissionDecision {
 /**
  * The qualified core is intentionally stricter than "a solution string exists".
  * Legacy solutions, AI-generated material, and source text without licensing and
- * independent verification remain visible as candidates but cannot be scheduled.
+ * independent verification remain visible as candidates but cannot be scheduled as qualified core material.
  */
 export function assessCorpusAdmission(
   problem: Pick<Problem, 'solution' | 'solutionProvenance' | 'independentVerification'>,

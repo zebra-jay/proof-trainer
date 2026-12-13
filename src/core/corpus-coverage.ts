@@ -152,7 +152,7 @@ export function buildCorpusCoverage(
   }
 
   const unmapped = new Map<string, { field: 'topic' | 'skill' | 'technique'; label: string }>();
-  const invalidTargets = new Map<string, { alias: string; target: string }>();
+  const invalidTargets = new Map<string, { field?: 'topic' | 'skill' | 'technique'; alias: string; target: string }>();
   const classified = new Set<string>();
   const prerequisiteProblems = new Map<string, { label: string; ids: Set<string> }>();
 

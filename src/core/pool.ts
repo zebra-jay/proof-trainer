@@ -267,12 +267,16 @@ export function buildLearnerConceptMastery(
  * Unknown/external prerequisites do not deadlock the learner.
  */
 export interface PrerequisiteStatus {
-  /** Canonical concept IDs that are taught elsewhere in the corpus but not yet demonstrated. */
+  /** Canonical hard prerequisites taught elsewhere in the corpus but not yet demonstrated. */
   unmet: string[];
-  /** Free-text prerequisite labels that do not resolve to a canonical concept. Never used as hard gates. */
+  /** Free-text labels that do not resolve to a canonical concept. Never used as hard gates. */
   unresolved: string[];
-  /** Known canonical prerequisites with no other exercise in this corpus to teach them. */
+  /** Known canonical hard prerequisites with no other exercise in this corpus to teach them. */
   unavailable: string[];
+  /** Reviewed soft prerequisites not yet demonstrated; advisory only, never a gate. */
+  soft: string[];
+  /** Legacy prerequisite labels without a hard/soft classification; never used as gates. */
+  unclassified: string[];
 }
 
 /**
@@ -300,6 +304,8 @@ export function prerequisiteStatus(
   const required = new Set<string>();
   const unresolved = new Set<string>();
   const unavailable = new Set<string>();
+  const soft = new Set<string>();
+  const unclassified = new Set<string>();
 
   for (const concept of problemConceptKeys(problem, labelFor, graph)) {
     if (graph.nodes.has(concept)) {
@@ -307,10 +313,12 @@ export function prerequisiteStatus(
     }
   }
 
+  // Legacy free-text labels have no hard/soft classification; preserve them for review only.
   for (const raw of problem.profile?.prerequisites ?? []) {
-    const canonical = resolveGraphConcept(graph, raw);
-    if (canonical) required.add(canonical);
-    else if (raw.trim()) unresolved.add(raw.trim());
+    if (raw.trim()) unclassified.add(raw.trim());
+  }
+  for (const raw of problem.profileVector?.legacyPrerequisiteLabels.value ?? []) {
+    if (raw.trim()) unclassified.add(raw.trim());
   }
 
   const concrete = problem.profileVector?.concretePrerequisites;
@@ -329,6 +337,21 @@ export function prerequisiteStatus(
     }
   }
 
+  const softEstimate = problem.profileVector?.softPrerequisites;
+  if (
+    softEstimate?.value &&
+    softEstimate.confidence !== null &&
+    softEstimate.confidence >= 0.5 &&
+    trustedSources.has(softEstimate.source)
+  ) {
+    for (const requirement of softEstimate.value) {
+      if (requirement.confidence < 0.5 || !graph.nodes.has(requirement.nodeId)) continue;
+      const providers = corpusIndex.get(requirement.nodeId);
+      const hasOtherProvider = !!providers && [...providers].some((providerId) => providerId !== problem.id);
+      if (hasOtherProvider && !mastery.get(requirement.nodeId)?.demonstrated) soft.add(requirement.nodeId);
+    }
+  }
+
   const unmet: string[] = [];
   for (const id of required) {
     const providers = corpusIndex.get(id);
@@ -344,6 +367,8 @@ export function prerequisiteStatus(
     unmet: [...unmet].sort(),
     unresolved: [...unresolved].sort(),
     unavailable: [...unavailable].sort(),
+    soft: [...soft].sort(),
+    unclassified: [...unclassified].sort(),
   };
 }
 

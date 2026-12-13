@@ -201,8 +201,10 @@ export function summarizeCapability(
   const successful = (item: LearnerEvidence) => item.outcome === 'success' && (item.quality ?? 0) >= 0.7;
   const independentAttempts = observations.filter((item) => item.kind === 'independent');
   const independent = independentAttempts.filter(successful);
-  const retained = observations.filter((item) => item.kind === 'retained' && successful(item));
-  const transfer = observations.filter((item) => item.kind === 'transfer' && successful(item));
+  const retainedAttempts = observations.filter((item) => item.kind === 'retained');
+  const transferAttempts = observations.filter((item) => item.kind === 'transfer');
+  const retained = retainedAttempts.filter(successful);
+  const transfer = transferAttempts.filter(successful);
   const distinctTasks = new Set(independent.map((item) => item.taskId));
   const exposureCount = observations.filter((item) => item.kind === 'exposure').length;
   const assistedCount = observations.filter((item) => item.kind === 'assisted').length;
@@ -228,7 +230,7 @@ export function summarizeCapability(
   } else if (independent.length > 0) {
     status = 'emerging';
     reasons.push('Independent success is present, but not yet on two distinct tasks.');
-  } else if (independentAttempts.length > 0 || retained.length > 0 || transfer.length > 0) {
+  } else if (independentAttempts.length > 0 || retainedAttempts.length > 0 || transferAttempts.length > 0) {
     status = 'emerging';
     reasons.push('Independent attempts exist, but successful evidence across distinct tasks is not yet sufficient.');
   } else if (assistedCount > 0) {

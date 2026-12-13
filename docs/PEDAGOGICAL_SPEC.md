@@ -322,6 +322,23 @@ Every exercise profile should retain, as separate inspectable dimensions:
 
 The system should not compress these into one opaque difficulty number. A derived score may help sort a queue, but the component dimensions must remain available for explanation and correction.
 
+A practical structured profile should preserve at least the following distinct dimensions:
+
+- **Overall difficulty:** a calibrated summary for display only, never a substitute for the profile.
+- **Argument count:** the number of meaningful claims or subarguments that must be established.
+- **Reasoning depth:** the length and dependency structure of the reasoning chain.
+- **Concrete prerequisites:** specific definitions, theorems, or skills that are genuinely required. These may act as eligibility gates when confidence is high.
+- **Soft prerequisites:** useful familiarity, intuition, adjacent concepts, or pattern recognition that may help but must not become hard eligibility gates.
+- **Technique demands:** construction, induction, contradiction, contrapositive, reduction, case analysis, symmetry, invariant, extremal argument, and other relevant methods.
+- **Abstraction:** how far the learner must move from concrete instances to general objects or structures.
+- **Strategic demand:** how much independent recognition and choice of approach is required.
+- **Technical demand:** calculation, algebraic manipulation, symbolic complexity, and bookkeeping.
+- **Proof complexity:** the number and interaction of logical obligations, quantifiers, cases, and justifications.
+- **Estimated effort:** likely time and sustained attention, recorded with uncertainty.
+- **Transfer potential:** whether and how the problem can support near- or far-transfer assessment.
+
+A problem can be computationally simple but strategically difficult, or technically demanding while requiring a familiar proof plan. Preserve those distinctions. For every inferred field, retain provenance, confidence, and uncertainty; do not present generated metadata as ground truth.
+
 
 ### 6.4 Author-solution admission gate
 

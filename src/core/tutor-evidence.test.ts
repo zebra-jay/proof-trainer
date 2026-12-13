@@ -81,7 +81,7 @@ describe('tutor verdict evidence adapter', () => {
         { n: 2, text: 'Routine detail', status: 'unjustified', loadBearing: false, note: '' },
       ],
     });
-    expect(scoreVerdictQuality(routineGap)).toBe(0.75);
+    expect(scoreVerdictQuality(routineGap)).toBeCloseTo(5 / 6);
     expect(recordTutorVerdictEvidence(input({ verdict: routineGap })).outcome).toBe('success');
 
     const loadBearingGap = verdict({

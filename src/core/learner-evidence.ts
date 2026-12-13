@@ -219,6 +219,10 @@ function validateAgainstHistory(ledger: EvidenceLedger, evidence: LearnerEvidenc
     if (history.some((item) => item.kind !== 'exposure' && item.taskId === evidence.taskId)) {
       throw new Error('Transfer evidence must use a task not previously attempted for this capability.');
     }
+    const reference = latestRelevantPracticeTime(history);
+    if (reference !== null && Date.parse(evidence.occurredAt) < reference) {
+      throw new Error('Transfer evidence cannot predate the independent work it is meant to transfer from.');
+    }
   }
 }
 

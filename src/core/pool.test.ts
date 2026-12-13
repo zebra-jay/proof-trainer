@@ -8,6 +8,7 @@ import { buildPortfolioQueue, reviewCard, type ProblemState } from './scheduler'
 import { buildGraph } from './graph';
 import { emptyProblemProfileVector } from './profile-vector';
 import { EMPTY_EVIDENCE_LEDGER, recordEvidence } from './learner-evidence';
+import { DEFAULT_LEARNER_PREFERENCES } from './learner-preferences';
 
 const NOW = new Date('2026-12-12T10:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -239,6 +240,79 @@ describe('portfolio scheduler', () => {
     const ids = result.queue.map((item) => item.problemId);
     expect(ids).toContain('p3');
     expect(ids.filter((id) => id === 'p1' || id === 'p2')).toHaveLength(1);
+  });
+
+  it('uses topic interests as a soft ranking preference, never a hard exclusion', () => {
+    const problems = [
+      makeProblem('topology', { topics: ['topology'], format: 'full_proof' }),
+      makeProblem('algebra', { topics: ['algebra'], format: 'full_proof' }),
+    ];
+    const interested = buildPortfolioQueue({
+      problems, states: new Map(), skills: new Map(), now: NOW, budgetMinutes: 20, rng: () => 0.5,
+      learnerPreferences: { ...DEFAULT_LEARNER_PREFERENCES, topicInterests: ['topology'] },
+    });
+    expect(interested.queue[0].problemId).toBe('topology');
+
+    const onlyAvoided = buildPortfolioQueue({
+      problems: [makeProblem('only-avoided', { topics: ['school algebra'] })],
+      states: new Map(), skills: new Map(), now: NOW, budgetMinutes: 20, rng: () => 0.5,
+      learnerPreferences: { ...DEFAULT_LEARNER_PREFERENCES, topicAvoidances: ['school algebra'] },
+    });
+    expect(onlyAvoided.queue.map((item) => item.problemId)).toContain('only-avoided');
+  });
+
+  it('lets challenge emphasis softly reweight strategic versus technical demand axes', () => {
+    const strategic = emptyProblemProfileVector();
+    strategic.strategicDemand = { value: 0.65, confidence: 0.95, source: 'human_review', rationale: 'Strategic choice.' };
+    strategic.technicalDemand = { value: 0.9, confidence: 0.95, source: 'human_review', rationale: 'Long execution.' };
+    const technical = emptyProblemProfileVector();
+    technical.strategicDemand = { value: 0.1, confidence: 0.95, source: 'human_review', rationale: 'Routine method.' };
+    technical.technicalDemand = { value: 0.25, confidence: 0.95, source: 'human_review', rationale: 'Short execution.' };
+    const problems = [
+      makeProblem('strategic-fit', { profileVector: strategic, format: 'full_proof', difficulty: 1 }),
+      makeProblem('technical-fit', { profileVector: technical, format: 'full_proof', difficulty: 1 }),
+    ];
+    let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, {
+      id: 'strategy-proof', nodeId: 'subgroups', dimension: 'strategy', taskId: 'strategy-task',
+      kind: 'independent', outcome: 'success', assistance: 'none', confidence: 0.9, quality: 0.9,
+      occurredAt: NOW.toISOString(), provenance: { source: 'problem_attempt', sourceId: 'strategy-proof' },
+    });
+    ledger = recordEvidence(ledger, {
+      id: 'execution-failure', nodeId: 'subgroups', dimension: 'execution', taskId: 'execution-task',
+      kind: 'independent', outcome: 'failure', assistance: 'none', confidence: 0.9, quality: 0.1,
+      occurredAt: NOW.toISOString(), provenance: { source: 'problem_attempt', sourceId: 'execution-failure' },
+    });
+    const select = (challengeEmphasis: 'strategic' | 'technical') => buildPortfolioQueue({
+      problems, states: new Map(), skills: new Map(), now: NOW, budgetMinutes: 20, rng: () => 0.5,
+      learnerEvidence: ledger,
+      learnerPreferences: { ...DEFAULT_LEARNER_PREFERENCES, challengeEmphasis },
+    }).queue[0].problemId;
+    expect(select('strategic')).toBe('strategic-fit');
+    expect(select('technical')).toBe('technical-fit');
+  });
+
+  it('uses repetition preference only as a soft sibling-ranking adjustment', () => {
+    const past = new Date(NOW.getTime() - 5 * DAY);
+    const original = makeProblem('review-original', { book: 'Artin', format: 'full_proof' });
+    const seenSibling = makeProblem('seen-sibling', { book: 'Other', format: 'full_proof' });
+    const newSibling = makeProblem('new-sibling', { book: 'Artin', format: 'example_counterexample' });
+    const states = new Map<string, ProblemState>([
+      ['review-original', {
+        problemId: 'review-original', card: { ...reviewCard(null, 'hit', past), due: new Date(past.getTime()).toISOString() },
+        mode: 'cold', lastOutcome: 'hit', lastAttemptAt: past.toISOString(), attempts: 1,
+      }],
+      ['seen-sibling', {
+        problemId: 'seen-sibling', card: null, mode: 'cold', lastOutcome: 'hit',
+        lastAttemptAt: past.toISOString(), attempts: 1,
+      }],
+    ]);
+    const select = (repetition: 'targeted_only' | 'frequent') => buildPortfolioQueue({
+      problems: [original, seenSibling, newSibling], states, skills: new Map(), now: NOW,
+      budgetMinutes: 20, rng: () => 0.5,
+      learnerPreferences: { ...DEFAULT_LEARNER_PREFERENCES, repetition },
+    }).queue[0].problemId;
+    expect(select('targeted_only')).toBe('new-sibling');
+    expect(select('frequent')).toBe('seen-sibling');
   });
 
   it('ranks candidates by demand fit to the matching learner capability, not one global level', () => {

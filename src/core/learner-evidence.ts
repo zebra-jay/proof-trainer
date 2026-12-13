@@ -239,7 +239,7 @@ export function summarizeCapability(
     reasons.push('Independent success is present, but not yet on two distinct tasks.');
   } else if (independentAttempts.length > 0 || retainedAttempts.length > 0 || transferAttempts.length > 0) {
     status = 'emerging';
-    reasons.push('Independent attempts exist, but successful evidence across distinct tasks is not yet sufficient.');
+    reasons.push('Independent, retention, or transfer attempts exist, but successful evidence across distinct tasks is not yet sufficient.');
   } else if (assistedCount > 0) {
     status = 'assisted';
     reasons.push('Only assisted performance is recorded; this is not independent mastery evidence.');

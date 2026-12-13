@@ -118,6 +118,9 @@ function validateEstimate<T>(
   if (value.sourceRef !== undefined && value.sourceRef !== null && (typeof value.sourceRef !== 'string' || !value.sourceRef.trim())) {
     issues.push({ path, message: 'sourceRef must be non-empty text when supplied.' });
   }
+  if (value.evidenceRefs !== undefined && (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim()))) {
+    issues.push({ path, message: 'evidenceRefs must contain only non-empty source locators.' });
+  }
   validateValue(value.value, path, issues);
 }
 

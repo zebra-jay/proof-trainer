@@ -42,7 +42,7 @@ describe('corpus coverage', () => {
       { 'measure theory': 'Real analysis', 'mystery area': 'Not in taxonomy' },
     );
     expect(report.categories[0].subtopics[0].problemIds).toEqual(['p1']);
-    expect(report.invalidAliasTargets).toEqual([{ alias: 'mystery area', target: 'not in taxonomy' }]);
+    expect(report.invalidAliasTargets).toEqual([{ alias: 'mystery area', target: 'Not in taxonomy' }]);
     expect(report.unmappedLabels).toContainEqual({ field: 'topic', label: 'mystery area' });
   });
 

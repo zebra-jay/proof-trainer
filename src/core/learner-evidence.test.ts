@@ -181,6 +181,19 @@ describe('atomic-skill learner evidence', () => {
     expect(summarizeCapability(transferred, 'subgroups', 'definition_use').transferSuccessCount).toBe(1);
   });
 
+  it('rejects transfer evidence dated before the demonstrated work', () => {
+    let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', {
+      taskId: 'task-a', occurredAt: '2026-12-02T10:00:00Z',
+    }));
+    ledger = recordEvidence(ledger, observation('i2', 'independent', {
+      taskId: 'task-b', occurredAt: '2026-12-03T10:00:00Z',
+    }));
+    expect(() => recordEvidence(ledger, observation('t1', 'transfer', {
+      taskId: 'transfer-task', occurredAt: '2026-12-02T09:00:00Z',
+      provenance: { source: 'transfer_task', sourceId: 'transfer-retroactive' },
+    }))).toThrow(/cannot predate/);
+  });
+
   it('rejects transfer evidence that reuses a previously attempted task', () => {
     let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', { taskId: 'task-a' }));
     ledger = recordEvidence(ledger, observation('i2', 'independent', { taskId: 'task-b' }));

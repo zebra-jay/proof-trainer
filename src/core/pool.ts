@@ -93,14 +93,19 @@ export function problemConceptKeys(
   labelFor: (id: string) => string = techniqueLabelFor,
   graph?: KnowledgeGraph,
 ): Set<string> {
+  const reviewedVectorLabels = (estimate: NonNullable<Problem['profileVector']>['skillLabels']): string[] =>
+    estimate.value && estimate.confidence !== null && estimate.confidence >= 0.8 &&
+    (estimate.source === 'author_solution' || estimate.source === 'human_review')
+      ? estimate.value
+      : [];
   const raw: string[] = [
     ...(problem.topics ?? []),
     ...problem.techniques,
     ...problem.techniques.map((t) => labelFor(t)),
     ...(problem.profile?.skills ?? []),
     ...(problem.profile?.theorems ?? []),
-    ...(problem.profileVector?.skillLabels.value ?? []),
-    ...(problem.profileVector?.theoremLabels.value ?? []),
+    ...reviewedVectorLabels(problem.profileVector?.skillLabels ?? { value: null, confidence: null, source: 'unknown', rationale: '' }),
+    ...reviewedVectorLabels(problem.profileVector?.theoremLabels ?? { value: null, confidence: null, source: 'unknown', rationale: '' }),
   ];
   const keys = new Set<string>();
   for (const entry of raw) {
@@ -275,8 +280,11 @@ export interface PrerequisiteStatus {
  *
  * A problem's graph concepts inherit their direct graph prerequisites. Explicit
  * profile.prerequisites are also hard requirements when they resolve to a graph
- * node. Skills, theorems, and topics describe what an exercise uses or develops;
- * they are not themselves prerequisite declarations.
+ * node. Profile-vector concrete prerequisites are gated only when both estimate
+ * and edge confidence are >= 0.8 and the source is author_solution or human_review.
+ * Soft prerequisites and model/legacy estimates never hard-block. Skills,
+ * theorems, and topics describe what an exercise uses or develops; they are not
+ * themselves prerequisite declarations.
  *
  * Unknown labels and graph concepts absent from the corpus are reported but do
  * not block scheduling. This prevents incomplete metadata or a narrow corpus
@@ -307,14 +315,15 @@ export function prerequisiteStatus(
 
   const concrete = problem.profileVector?.concretePrerequisites;
   const trustedSources = new Set(['author_solution', 'human_review']);
+  const hardPrerequisiteConfidence = 0.8;
   if (
     concrete?.value &&
     concrete.confidence !== null &&
-    concrete.confidence >= 0.8 &&
+    concrete.confidence >= hardPrerequisiteConfidence &&
     trustedSources.has(concrete.source)
   ) {
     for (const requirement of concrete.value) {
-      if (requirement.confidence >= 0.8 && graph.nodes.has(requirement.nodeId)) {
+      if (requirement.confidence >= hardPrerequisiteConfidence && graph.nodes.has(requirement.nodeId)) {
         required.add(requirement.nodeId);
       }
     }

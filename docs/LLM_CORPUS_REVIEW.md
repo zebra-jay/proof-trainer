@@ -69,6 +69,21 @@ Preserve source vocabulary and propose multiple topic, concept, theorem, skill, 
 
 Optionally draft the central idea, proof goal/subgoal/dependency map, key insight, reusable tool, recognition cue, common traps, and short just-in-time concept note. These are generated pedagogical artifacts, not author text. Do not put them in the author solution. Avoid a long lecture for every exercise.
 
+
+### Solution-source provenance
+
+The problem statement source and the source of its reference solution are separate records. Every problem must include solutionSource:
+- If solution is null, solutionSource must be null.
+- If solution is supplied, solutionSource must identify its actual source type, author, work, edition/version, exercise identity, and rights/permission status.
+- Use author_published only when the solution is actually published by the work's author or in its official author-published solution source. Instructor-provided or user-supplied solutions remain distinct.
+- Record page, section, or sourceLocation when available. Do not infer a solution source from the problem's source or from a nearby answer.
+
+### Independent verification
+
+Every problem must also include an independentVerification object. Its default is status=not_reviewed, verifierKind=none, method=none, and an empty evidenceRefs list.
+
+A status of verified requires a named human verifier (or human_plus_tool), a valid timestamp, a non-none method, and at least one evidence reference. The verification must be independent of the source's own solution and of the LLM review run. A model may not set verifierKind or mark status verified. A human "appears_valid" solutionAssessment is still a mathematical review flag; it is not independent verification unless the separate independentVerification record is completed.
+
 ## Review and admission
 
 Extraction, mathematical correctness, rights, and profile quality are separate review axes. Model-reviewed does not imply human-reviewed, verified, or qualified. A model may not set independent verification to verified. A second LLM is not automatically an independent verifier. The qualified core still requires an author-provided solution for the exact exercise, supported rights, and separate independent verification. Missing-solution or rights-unclear items may be retained as candidate-only material, but must not be represented as qualified-core exercises.

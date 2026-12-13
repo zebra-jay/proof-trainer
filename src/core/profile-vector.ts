@@ -205,15 +205,15 @@ export function validateProblemProfileVector(
     });
   }
 
+  const validArgumentTypes = new Set<ArgumentType>([
+    'direct', 'contradiction', 'contrapositive', 'induction', 'construction',
+    'counterexample', 'case_analysis', 'bijection', 'computation', 'structural', 'extremal',
+  ]);
   validateEstimate('argumentTypes', vector.argumentTypes, issues, (items, path, out) => {
     if (!Array.isArray(items) || items.some((item) => !validArgumentTypes.has(item))) {
       out.push({ path, message: 'Argument types must use a supported argument-type identifier.' });
     }
   });
-  const validArgumentTypes = new Set<ArgumentType>([
-    'direct', 'contradiction', 'contrapositive', 'induction', 'construction',
-    'counterexample', 'case_analysis', 'bijection', 'computation', 'structural', 'extremal',
-  ]);
   for (const field of ['theoremLabels', 'skillLabels', 'legacyPrerequisiteLabels'] as const) {
     validateEstimate(field, vector[field], issues, (items, path, out) => {
       if (!Array.isArray(items) || items.some((item) => typeof item !== 'string' || !item.trim())) {
@@ -223,7 +223,7 @@ export function validateProblemProfileVector(
   }
   const concrete = vector.concretePrerequisites.value;
   const soft = vector.softPrerequisites.value;
-  if (concrete && soft) {
+  if (Array.isArray(concrete) && Array.isArray(soft)) {
     const concreteIds = new Set(concrete.map((item) => item.nodeId));
     for (const item of soft) {
       if (concreteIds.has(item.nodeId)) {

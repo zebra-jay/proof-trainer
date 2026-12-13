@@ -337,6 +337,7 @@ function validateSolutionSource(
 ): CorpusReviewSolutionSource | null {
   if (solution === null) {
     if (value !== null) throw new Error(`${path} must be null when no solution is supplied.`);
+    if (solutionLocator !== null) throw new Error(`${path}: solutionLocator must be null when no solution is supplied.`);
     return null;
   }
   if (!isRecord(value)) throw new Error(`${path} must identify the source of the supplied solution.`);
@@ -385,8 +386,8 @@ function validateIndependentVerification(value: unknown, path: string): CorpusRe
   }
   if (typeof value.note !== 'string') throw new Error(`${path}.note must be text.`);
   if (value.status === 'not_reviewed') {
-    if (value.verifierKind !== 'none' || value.method !== 'none') {
-      throw new Error(`${path}: not_reviewed records must use verifierKind=none and method=none.`);
+    if (value.verifierKind !== 'none' || value.method !== 'none' || verifier !== null || verifiedAt !== null || value.evidenceRefs.length !== 0) {
+      throw new Error(`${path}: not_reviewed records must not claim a verifier, timestamp, method, or evidence.`);
     }
   } else {
     if (value.verifierKind === 'none' || typeof verifier !== 'string' || !verifier.trim()) {

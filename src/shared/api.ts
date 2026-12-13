@@ -1,6 +1,8 @@
 import type { Candidate } from '../core/importer';
 import type { SubjectDefinition } from './subjects';
 import type { Technique } from './techniques';
+import type { CapabilityEvidenceSummary } from '../core/learner-evidence';
+import type { CapabilityAssessmentReport } from '../core/retention';
 import type {
   ChatMessage, ErrorType, ExerciseFormat, HintLevel, ItemMode, NewProblem, Outcome, Phase, Problem,
   AuthorSolutionProvenance, IndependentVerification, ProblemProfile, ProblemSource, QueueSelectionReason, SessionMixSummary, SkillState, SolutionAssistanceRecord, Trust, Verdict,
@@ -55,6 +57,13 @@ export interface UpcomingItem {
   reason?: QueueSelectionReason;
 }
 
+export interface CapabilityProgress extends CapabilityEvidenceSummary {
+  retention: CapabilityAssessmentReport['retention'];
+  transfer: CapabilityAssessmentReport['transfer'];
+  transferFailures: number;
+  nextStep: string;
+}
+
 export interface TodayInfo {
   budgetMinutes: number;
   minutesUsed: number;
@@ -69,6 +78,8 @@ export interface TodayInfo {
   skills: SkillState[];
   /** Share of the last 20 self-graded attempts where the user graded themselves above the final outcome. */
   overconfidenceRate: number | null;
+  /** Evidence-backed capability summaries; absent capabilities are intentionally not assigned a level. */
+  capabilityProgress: CapabilityProgress[];
 }
 
 export interface AttemptView {

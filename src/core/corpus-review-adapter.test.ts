@@ -249,7 +249,7 @@ describe('corpus-review adapter', () => {
     const unknown = document();
     unknown.source.rightsStatus = 'unknown';
     expect(projectCorpusReviewDocument(unknown)[0].admission.status).toBe('candidate');
-    expect(projectCorpusReviewDocument(unknown)[0].admission.reasons).toContain('Source rights status is unknown.');
+    expect(projectCorpusReviewDocument(unknown)[0].admission.reasons).toContain('Problem-statement source rights status is unknown.');
   });
 
   it('requires explicit unknown estimates and rejects malformed evidence references', () => {

@@ -81,4 +81,62 @@ describe('offline problem file', () => {
     delete invalid.problems[0].profile;
     expect(() => parseProblemFile(JSON.stringify(invalid), SUBJECT_PRESETS)).toThrow(/profile is missing or invalid/);
   });
+
+  it('preserves explicit author provenance, independent verification, and separate assistance records', () => {
+    const extended = JSON.parse(pack());
+    extended.problems[0].solutionProvenance = {
+      sourceType: 'author_published',
+      author: 'A. N. Author',
+      workTitle: 'A Textbook of Algebra',
+      editionOrVersion: '2nd edition',
+      exerciseNumber: '1.1',
+      page: '12',
+      permissionStatus: 'open_license',
+      licenseName: 'CC BY 4.0',
+    };
+    extended.problems[0].independentVerification = {
+      status: 'verified',
+      verifier: 'Independent reviewer',
+      verifiedAt: '2026-12-13T10:00:00Z',
+    };
+    extended.problems[0].solutionAssistance = [{
+      id: 'hint-1', kind: 'hint', origin: 'ai', content: 'Try the identity axiom.',
+      createdAt: '2026-12-13T10:01:00Z', model: 'example-model',
+    }];
+    const parsed = parseProblemFile(JSON.stringify(extended), SUBJECT_PRESETS);
+    expect(parsed.problems[0].solutionProvenance?.author).toBe('A. N. Author');
+    expect(parsed.problems[0].independentVerification?.status).toBe('verified');
+    expect(parsed.problems[0].solutionAssistance?.[0].origin).toBe('ai');
+  });
+
+  it('rejects author provenance without a source identity or permission evidence', () => {
+    const missingAuthor = JSON.parse(pack());
+    missingAuthor.problems[0].solutionProvenance = {
+      sourceType: 'author_published', author: '', workTitle: 'Book', editionOrVersion: '1',
+      exerciseNumber: '1', permissionStatus: 'public_domain',
+    };
+    expect(() => parseProblemFile(JSON.stringify(missingAuthor), SUBJECT_PRESETS)).toThrow(/solutionProvenance/);
+
+    const noLicense = JSON.parse(pack());
+    noLicense.problems[0].solutionProvenance = {
+      sourceType: 'author_published', author: 'Author', workTitle: 'Book', editionOrVersion: '1',
+      exerciseNumber: '1', permissionStatus: 'open_license',
+    };
+    expect(() => parseProblemFile(JSON.stringify(noLicense), SUBJECT_PRESETS)).toThrow(/licenseName/);
+  });
+
+  it('requires a solution for provenance and a verifier for verified status', () => {
+    const noSolution = JSON.parse(pack());
+    noSolution.problems[0].solution = null;
+    noSolution.problems[0].solutionProvenance = {
+      sourceType: 'author_published', author: 'Author', workTitle: 'Book', editionOrVersion: '1',
+      exerciseNumber: '1', page: '3', permissionStatus: 'public_domain',
+    };
+    expect(() => parseProblemFile(JSON.stringify(noSolution), SUBJECT_PRESETS)).toThrow(/requires a non-empty solution/);
+
+    const noVerifier = JSON.parse(pack());
+    noVerifier.problems[0].independentVerification = { status: 'verified', verifiedAt: '2026-12-13T10:00:00Z' };
+    expect(() => parseProblemFile(JSON.stringify(noVerifier), SUBJECT_PRESETS)).toThrow(/requires a verifier/);
+  });
+
 });

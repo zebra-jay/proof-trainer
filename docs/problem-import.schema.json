@@ -4,23 +4,75 @@
   "title": "Proof Trainer problem pack",
   "description": "Offline-importable exercises and their source-derived profiles.",
   "type": "object",
-  "required": ["format", "version", "book", "subjectId", "section", "problems"],
+  "required": [
+    "format",
+    "version",
+    "book",
+    "subjectId",
+    "section",
+    "problems"
+  ],
   "properties": {
-    "format": { "const": "proof-trainer-problems" },
-    "version": { "const": 1 },
-    "book": { "type": "string", "minLength": 1, "maxLength": 300 },
-    "subjectId": { "type": "string", "minLength": 1, "description": "Built-in subject ID or a custom subject ID already created in the app." },
-    "section": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "format": {
+      "const": "proof-trainer-problems"
+    },
+    "version": {
+      "const": 1
+    },
+    "book": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "subjectId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Built-in subject ID or a custom subject ID already created in the app."
+    },
+    "section": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
     "problems": {
-      "type": "array", "minItems": 1, "maxItems": 1000,
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
       "items": {
         "type": "object",
-        "required": ["number", "statement", "solution", "techniques", "profile"],
+        "required": [
+          "number",
+          "statement",
+          "solution",
+          "techniques",
+          "profile"
+        ],
         "properties": {
-          "number": { "type": "string", "minLength": 1, "maxLength": 100 },
-          "statement": { "type": "string", "minLength": 1, "maxLength": 30000 },
-          "solution": { "type": ["string", "null"], "maxLength": 50000 },
-          "techniques": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+          "number": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30000
+          },
+          "solution": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50000
+          },
+          "techniques": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
           "format": {
             "enum": [
               "fluency_drill",
@@ -38,24 +90,289 @@
             "minItems": 1,
             "maxItems": 20,
             "uniqueItems": true,
-            "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
           },
-          "templateGroup": { "type": ["string", "null"], "maxLength": 160 },
+          "templateGroup": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          },
           "profile": {
             "type": "object",
-            "required": ["difficulty", "solutionSteps", "solutionWords", "argumentTypes", "theorems", "skills", "prerequisites", "confidence", "rationale"],
+            "required": [
+              "difficulty",
+              "solutionSteps",
+              "solutionWords",
+              "argumentTypes",
+              "theorems",
+              "skills",
+              "prerequisites",
+              "confidence",
+              "rationale"
+            ],
             "properties": {
-              "difficulty": { "type": "integer", "minimum": 0, "maximum": 100 },
-              "solutionSteps": { "type": ["integer", "null"], "minimum": 0, "maximum": 10000 },
-              "solutionWords": { "type": ["integer", "null"], "minimum": 0, "maximum": 10000 },
-              "argumentTypes": { "type": "array", "uniqueItems": true, "items": { "enum": ["direct", "contradiction", "contrapositive", "induction", "construction", "counterexample", "case_analysis", "bijection", "computation", "structural", "extremal"] } },
-              "theorems": { "type": "array", "items": { "type": "string" } },
-              "skills": { "type": "array", "items": { "type": "string" } },
-              "prerequisites": { "type": "array", "items": { "type": "string" } },
-              "confidence": { "enum": ["high", "medium", "low"] },
-              "rationale": { "type": "string", "maxLength": 500 }
+              "difficulty": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "solutionSteps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "solutionWords": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "argumentTypes": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "direct",
+                    "contradiction",
+                    "contrapositive",
+                    "induction",
+                    "construction",
+                    "counterexample",
+                    "case_analysis",
+                    "bijection",
+                    "computation",
+                    "structural",
+                    "extremal"
+                  ]
+                }
+              },
+              "theorems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "prerequisites": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "confidence": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "rationale": {
+                "type": "string",
+                "maxLength": 500
+              }
             },
             "additionalProperties": false
+          },
+          "solutionProvenance": {
+            "type": "object",
+            "description": "Optional source evidence for the original author-published solution. Without complete metadata, the exercise remains an unqualified candidate.",
+            "required": [
+              "sourceType",
+              "author",
+              "workTitle",
+              "editionOrVersion",
+              "exerciseNumber",
+              "permissionStatus"
+            ],
+            "properties": {
+              "sourceType": {
+                "enum": [
+                  "author_published",
+                  "instructor_provided",
+                  "user_supplied"
+                ]
+              },
+              "author": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "workTitle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "editionOrVersion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "exerciseNumber": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "page": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 1000
+              },
+              "section": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 1000
+              },
+              "sourceLocation": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 1000
+              },
+              "permissionStatus": {
+                "enum": [
+                  "public_domain",
+                  "open_license",
+                  "permission_granted",
+                  "user_owned",
+                  "unknown",
+                  "restricted"
+                ]
+              },
+              "licenseName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "permissionReference": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 1000
+              }
+            },
+            "additionalProperties": false
+          },
+          "independentVerification": {
+            "type": "object",
+            "description": "Independent review record; kept separate from the author's original solution.",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "not_reviewed",
+                  "verified",
+                  "discrepancy",
+                  "rejected"
+                ]
+              },
+              "verifier": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "verifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              }
+            },
+            "additionalProperties": false
+          },
+          "solutionAssistance": {
+            "type": "array",
+            "maxItems": 100,
+            "description": "Optional AI/human hints, explanations, or alternate solutions; never treated as author solution.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "origin",
+                "content",
+                "createdAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "kind": {
+                  "enum": [
+                    "hint",
+                    "explanation",
+                    "alternate_solution"
+                  ]
+                },
+                "origin": {
+                  "enum": [
+                    "ai",
+                    "human"
+                  ]
+                },
+                "content": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50000
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "basedOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 500
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false

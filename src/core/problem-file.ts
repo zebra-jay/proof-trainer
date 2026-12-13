@@ -2,7 +2,7 @@ import { parseProblemProfile } from './profile';
 import { normalizeNumber } from './importer';
 import { EXERCISE_FORMATS } from './pool';
 import type { SubjectDefinition } from '../shared/subjects';
-import type { ExerciseFormat, NewProblem } from '../shared/types';
+import type { AuthorSolutionProvenance, ExerciseFormat, IndependentVerification, NewProblem, SolutionAssistanceRecord } from '../shared/types';
 
 export interface ParsedProblemFile {
   format: 'proof-trainer-problems';
@@ -11,6 +11,102 @@ export interface ParsedProblemFile {
   subjectId: string;
   section: string;
   problems: NewProblem[];
+}
+
+
+function parseSolutionProvenance(value: unknown, problemNumber: string): AuthorSolutionProvenance | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Problem ${problemNumber}: solutionProvenance must be an object.`);
+  }
+  const item = value as Record<string, unknown>;
+  const sourceTypes = ['author_published', 'instructor_provided', 'user_supplied'];
+  const permissions = ['public_domain', 'open_license', 'permission_granted', 'user_owned', 'unknown', 'restricted'];
+  const required = ['author', 'workTitle', 'editionOrVersion', 'exerciseNumber'];
+  if (!sourceTypes.includes(item.sourceType as string) ||
+      required.some((key) => !text(item[key], 300)) ||
+      !permissions.includes(item.permissionStatus as string)) {
+    throw new Error(`Problem ${problemNumber}: solutionProvenance is missing required source or permission fields.`);
+  }
+  for (const key of ['page', 'section', 'sourceLocation', 'licenseName', 'permissionReference']) {
+    if (item[key] !== undefined && item[key] !== null && !text(item[key], 1000)) {
+      throw new Error(`Problem ${problemNumber}: solutionProvenance.${key} must be non-empty text or null.`);
+    }
+  }
+  if (item.permissionStatus === 'open_license' && !text(item.licenseName, 200)) {
+    throw new Error(`Problem ${problemNumber}: an open_license requires licenseName.`);
+  }
+  if (item.permissionStatus === 'permission_granted' && !text(item.permissionReference, 1000)) {
+    throw new Error(`Problem ${problemNumber}: permission_granted requires permissionReference.`);
+  }
+  return {
+    sourceType: item.sourceType as AuthorSolutionProvenance['sourceType'],
+    author: text(item.author, 300)!,
+    workTitle: text(item.workTitle, 300)!,
+    editionOrVersion: text(item.editionOrVersion, 300)!,
+    exerciseNumber: text(item.exerciseNumber, 100)!,
+    ...(item.page !== undefined ? { page: item.page === null ? null : text(item.page, 1000) } : {}),
+    ...(item.section !== undefined ? { section: item.section === null ? null : text(item.section, 1000) } : {}),
+    ...(item.sourceLocation !== undefined ? { sourceLocation: item.sourceLocation === null ? null : text(item.sourceLocation, 1000) } : {}),
+    permissionStatus: item.permissionStatus as AuthorSolutionProvenance['permissionStatus'],
+    ...(item.licenseName !== undefined ? { licenseName: item.licenseName === null ? null : text(item.licenseName, 200) } : {}),
+    ...(item.permissionReference !== undefined ? { permissionReference: item.permissionReference === null ? null : text(item.permissionReference, 1000) } : {}),
+  };
+}
+
+function parseIndependentVerification(value: unknown, problemNumber: string): IndependentVerification | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Problem ${problemNumber}: independentVerification must be an object.`);
+  }
+  const item = value as Record<string, unknown>;
+  const statuses = ['not_reviewed', 'verified', 'discrepancy', 'rejected'];
+  if (!statuses.includes(item.status as string)) {
+    throw new Error(`Problem ${problemNumber}: independentVerification.status is invalid.`);
+  }
+  for (const key of ['verifier', 'verifiedAt', 'note']) {
+    if (item[key] !== undefined && item[key] !== null && typeof item[key] !== 'string') {
+      throw new Error(`Problem ${problemNumber}: independentVerification.${key} must be text or null.`);
+    }
+  }
+  if (item.status === 'verified' && (!text(item.verifier, 200) || !text(item.verifiedAt, 100) || !Number.isFinite(Date.parse(item.verifiedAt as string)) || !/[zZ]|[+-]\d\d:\d\d$/.test(item.verifiedAt as string))) {
+    throw new Error(`Problem ${problemNumber}: verified status requires a verifier and valid verifiedAt timestamp.`);
+  }
+  return {
+    status: item.status as IndependentVerification['status'],
+    ...(item.verifier !== undefined ? { verifier: item.verifier as string | null } : {}),
+    ...(item.verifiedAt !== undefined ? { verifiedAt: item.verifiedAt as string | null } : {}),
+    ...(item.note !== undefined ? { note: item.note as string | null } : {}),
+  };
+}
+
+function parseSolutionAssistance(value: unknown, problemNumber: string): SolutionAssistanceRecord[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 100) {
+    throw new Error(`Problem ${problemNumber}: solutionAssistance must be a list of at most 100 records.`);
+  }
+  return value.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error(`Problem ${problemNumber}: solutionAssistance entry ${index + 1} must be an object.`);
+    }
+    const item = entry as Record<string, unknown>;
+    if (!text(item.id, 160) || !['hint', 'explanation', 'alternate_solution'].includes(item.kind as string) ||
+        !['ai', 'human'].includes(item.origin as string) || !text(item.content, 50000) ||
+        !text(item.createdAt, 100) || !Number.isFinite(Date.parse(item.createdAt as string)) ||
+        (item.model !== undefined && item.model !== null && !text(item.model, 200)) ||
+        (item.basedOn !== undefined && item.basedOn !== null && !text(item.basedOn, 500))) {
+      throw new Error(`Problem ${problemNumber}: solutionAssistance entry ${index + 1} is invalid.`);
+    }
+    return {
+      id: text(item.id, 160)!,
+      kind: item.kind as SolutionAssistanceRecord['kind'],
+      origin: item.origin as SolutionAssistanceRecord['origin'],
+      content: text(item.content, 50000)!,
+      createdAt: text(item.createdAt, 100)!,
+      ...(item.model !== undefined ? { model: item.model as string | null } : {}),
+      ...(item.basedOn !== undefined ? { basedOn: item.basedOn as string | null } : {}),
+    };
+  });
 }
 
 const MAX_FILE_CHARS = 5_000_000;
@@ -56,6 +152,10 @@ export function parseProblemFile(raw: string, subjects: SubjectDefinition[]): Pa
     if (!Object.prototype.hasOwnProperty.call(item, 'solution')) throw new Error(`Problem ${number}: solution must be present as text or null.`);
     const solution = item.solution === null ? null : text(item.solution, 50000);
     if (item.solution !== null && !solution) throw new Error(`Problem ${number}: solution must be text or null.`);
+    const solutionProvenance = parseSolutionProvenance(item.solutionProvenance, number);
+    const independentVerification = parseIndependentVerification(item.independentVerification, number);
+    const solutionAssistance = parseSolutionAssistance(item.solutionAssistance, number);
+    if (solutionProvenance && !solution) throw new Error(`Problem ${number}: solutionProvenance requires a non-empty solution.`);
 
     let exerciseFormat: ExerciseFormat | undefined;
     if (item.format !== undefined) {
@@ -103,6 +203,9 @@ export function parseProblemFile(raw: string, subjects: SubjectDefinition[]): Pa
     if (!profile) throw new Error(`Problem ${number}: profile is missing or invalid.`);
     return {
       book, number, statement, solution, techniques: item.techniques as string[],
+      ...(solutionProvenance ? { solutionProvenance } : {}),
+      ...(independentVerification ? { independentVerification } : {}),
+      ...(solutionAssistance ? { solutionAssistance } : {}),
       difficulty: Math.max(1, Math.min(5, Math.round(profile.difficulty / 20) || 1)),
       profile,
       ...(exerciseFormat ? { format: exerciseFormat } : {}),

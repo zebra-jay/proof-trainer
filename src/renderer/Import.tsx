@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ImportPreview, PickedPdf, ProblemFilePreview } from '../shared/api';
 import type { ProblemProfile } from '../shared/types';
+import { assessCorpusAdmission } from '../core/admission';
 import { SUBJECT_PRESETS, type SubjectDefinition } from '../shared/subjects';
 import { formatLabel, inferExerciseFormat } from '../core/pool';
 import { MathText } from './Math';
@@ -37,6 +38,13 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
   const [jsonText, setJsonText] = useState<string | null>(null);
   const [jsonName, setJsonName] = useState<string | null>(null);
   const [jsonPreview, setJsonPreview] = useState<ProblemFilePreview | null>(null);
+  const [sourceAuthor, setSourceAuthor] = useState('');
+  const [sourceEdition, setSourceEdition] = useState('');
+  const [permissionStatus, setPermissionStatus] = useState<'public_domain' | 'open_license' | 'permission_granted' | 'user_owned' | 'unknown' | 'restricted'>('unknown');
+  const [licenseName, setLicenseName] = useState('');
+  const [permissionReference, setPermissionReference] = useState('');
+  const [verificationChecked, setVerificationChecked] = useState(false);
+  const [verifier, setVerifier] = useState('');
 
   useEffect(() => { window.api.listSubjects().then(setSubjects).catch((e) => setError(clean(e))); }, []);
 
@@ -49,6 +57,13 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
         setPdf(p);
         setPreview(null);
         setRows([]);
+        setSourceAuthor('');
+        setSourceEdition('');
+        setPermissionStatus('unknown');
+        setLicenseName('');
+        setPermissionReference('');
+        setVerificationChecked(false);
+        setVerifier('');
         if (!book) setBook(p.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '));
       }
     } catch (e) {
@@ -100,7 +115,32 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
     try {
       const r = await window.api.commitImport(
         book,
-        chosen.map((c) => ({ book, number: c.number, statement: c.statement, solution: c.solution.trim() || null, techniques: [c.technique], difficulty: c.difficulty, profile: c.profile })),
+        chosen.map((c) => {
+          const solution = c.solution.trim() || null;
+          const solutionProvenance = solution && sourceAuthor.trim() && sourceEdition.trim()
+            ? {
+                sourceType: 'author_published' as const,
+                author: sourceAuthor.trim(),
+                workTitle: book.trim(),
+                editionOrVersion: sourceEdition.trim(),
+                exerciseNumber: c.number,
+                page: c.fromAnswers ? `${aFrom}-${aTo}` : `${from}-${to}`,
+                section: section.trim() || null,
+                sourceLocation: `${pdf?.name ?? book} · PDF pages ${c.fromAnswers ? `${aFrom}-${aTo}` : `${from}-${to}`}`,
+                permissionStatus,
+                ...(permissionStatus === 'open_license' && licenseName.trim() ? { licenseName: licenseName.trim() } : {}),
+                ...(permissionStatus === 'permission_granted' && permissionReference.trim() ? { permissionReference: permissionReference.trim() } : {}),
+              }
+            : null;
+          const independentVerification = verificationChecked && verifier.trim()
+            ? { status: 'verified' as const, verifier: verifier.trim(), verifiedAt: new Date().toISOString() }
+            : { status: 'not_reviewed' as const };
+          return {
+            book, number: c.number, statement: c.statement, solution,
+            techniques: [c.technique], difficulty: c.difficulty, profile: c.profile,
+            solutionProvenance, independentVerification,
+          };
+        }),
         section,
       );
       setDone(`Added ${r.added} problems${r.skipped ? `, skipped ${r.skipped} already in the library` : ''}. Slice is ${r.sliceStatus ?? 'not created'}.`);
@@ -145,12 +185,17 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
               <div className="card" key={problem.number}>
                 <div className="row">
                   <strong>{problem.number}</strong>
+                  <span className={`pill ${assessCorpusAdmission(problem).status === 'qualified' ? 'valid' : assessCorpusAdmission(problem).status === 'blocked' ? 'wrong' : 'unjustified'}`}>{assessCorpusAdmission(problem).status} corpus</span>
                   <span className="pill">{formatLabel(inferExerciseFormat({ format: problem.format, statement: problem.statement, profile: problem.profile }))}</span>
                   <span className="pill">difficulty {problem.profile?.difficulty}/100</span>
                   <span className="pill">{problem.profile?.confidence} confidence</span>
                 </div>
                 <div className="statement"><MathText text={problem.statement} /></div>
                 {problem.solution && <details><summary>Reference solution</summary><MathText text={problem.solution} /></details>}
+                {problem.solutionProvenance && <p className="sub">Source: {problem.solutionProvenance.author} · {problem.solutionProvenance.workTitle} · {problem.solutionProvenance.editionOrVersion} · rights: {problem.solutionProvenance.permissionStatus}</p>}
+                {problem.independentVerification && <p className="sub">Independent review: {problem.independentVerification.status}{problem.independentVerification.verifier ? ` · ${problem.independentVerification.verifier}` : ''}</p>}
+                {problem.solutionAssistance?.length ? <p className="sub">Separate tutoring assistance records: {problem.solutionAssistance.length}</p> : null}
+                <p className="sub">{assessCorpusAdmission(problem).reasons.join(' ')}</p>
                 <p className="sub">Steps: {problem.profile?.solutionSteps ?? '—'} · Words: {problem.profile?.solutionWords ?? '—'} · Arguments: {problem.profile?.argumentTypes.join(', ') || '—'}</p>
                 <p className="sub">Theorems: {problem.profile?.theorems.join('; ') || '—'}</p>
                 <p className="sub">Skills: {problem.profile?.skills.join('; ') || '—'}</p>
@@ -211,6 +256,39 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
       {preview && (
         <>
           {preview.warnings.map((w, i) => <div className="note" key={i}>{w}</div>)}
+          <div className="card">
+            <h3>Author-solution provenance (shared by this PDF import)</h3>
+            <p className="sub">A solution string alone is not enough for qualified-core practice. Fill in the source and rights details, then independently check each solution. Otherwise these exercises are retained as candidates, excluded from the qualified core, and used only in a clearly labelled candidate fallback when no qualified-core material is eligible.</p>
+            <label>Solution author</label>
+            <input value={sourceAuthor} onChange={(e) => setSourceAuthor(e.target.value)} placeholder="Author name as printed" />
+            <label>Edition / version</label>
+            <input value={sourceEdition} onChange={(e) => setSourceEdition(e.target.value)} placeholder="e.g. 3rd edition, revised 2024" />
+            <label>Copyright / permission status</label>
+            <select value={permissionStatus} onChange={(e) => setPermissionStatus(e.target.value as typeof permissionStatus)}>
+              <option value="unknown">Unknown — candidate only</option>
+              <option value="public_domain">Public domain</option>
+              <option value="open_license">Open license</option>
+              <option value="permission_granted">Permission granted</option>
+              <option value="user_owned">I own / authored this material</option>
+              <option value="restricted">Restricted — blocked</option>
+            </select>
+            {permissionStatus === 'open_license' && <>
+              <label>License name</label>
+              <input value={licenseName} onChange={(e) => setLicenseName(e.target.value)} placeholder="e.g. CC BY 4.0" />
+            </>}
+            {permissionStatus === 'permission_granted' && <>
+              <label>Permission reference / evidence</label>
+              <input value={permissionReference} onChange={(e) => setPermissionReference(e.target.value)} placeholder="Where permission is documented" />
+            </>}
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+              <input type="checkbox" style={{ width: 'auto' }} checked={verificationChecked} onChange={(e) => setVerificationChecked(e.target.checked)} />
+              I independently checked every selected reference solution against its source
+            </label>
+            {verificationChecked && <>
+              <label>Verifier</label>
+              <input value={verifier} onChange={(e) => setVerifier(e.target.value)} placeholder="Name / reviewer identifier" />
+            </>}
+          </div>
           <h2>{rows.length} found · {chosen.length} selected</h2>
           <p className="sub">Check the statements, fix any transcription errors, and set the technique. Problems without a solution can only be self-graded.</p>
           {rows.map((r, i) => (

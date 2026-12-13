@@ -10,6 +10,7 @@ import { MAX_ACTIVE_SLICES, type MaterialSlice, type SliceStatus } from '../core
 import { canonicalStatementKey, inferExerciseFormat, problemSources } from '../core/pool';
 import { SEED_NODES } from '../core/graph';
 import {
+  adaptLegacyProblemProfile,
   assertValidProblemProfileVector,
   type LegacyProfileProjection,
 } from '../core/profile-vector';
@@ -154,7 +155,29 @@ export interface AttemptRow {
 const json = <T>(s: string | null): T | null => (s === null || s === undefined ? null : (JSON.parse(s) as T));
 
 export class Store {
-  constructor(readonly db: DB) {}
+  constructor(readonly db: DB) {
+    this.backfillLegacyProfileVectors();
+  }
+
+  /**
+   * Preserve existing profile metadata in the vector store without fabricating
+   * unknown dimensions or promoting free-text prerequisites to canonical edges.
+   */
+  private backfillLegacyProfileVectors(): void {
+    const rows = this.db.prepare(`SELECT p.id, p.profile_json FROM problems p
+      LEFT JOIN problem_profile_vectors v ON v.problem_id = p.id
+      WHERE p.profile_json IS NOT NULL AND v.problem_id IS NULL ORDER BY p.rowid`)
+      .all() as Array<{ id: string; profile_json: string }>;
+    for (const row of rows) {
+      try {
+        const profile = JSON.parse(row.profile_json) as NonNullable<Problem['profile']>;
+        if (!profile) continue;
+        this.putProblemProfileVector(row.id, adaptLegacyProblemProfile(profile));
+      } catch (error) {
+        console.warn(`Could not adapt legacy profile for problem ${row.id}; leaving its vector unknown.`, error);
+      }
+    }
+  }
 
   getSetting(key: string): string | null {
     const r = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -236,19 +259,26 @@ export class Store {
     return problem;
   }
   insertProblem(p: Problem): void {
-    const format = p.format ?? inferExerciseFormat(p);
-    const canonicalKey = p.canonicalKey ?? canonicalStatementKey(p.statement);
-    const sources = problemSources(p);
-    this.db
-      .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id, format, topics_json, canonical_key, template_group, sources_json, solution_provenance_json, independent_verification_json, solution_assistance_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(
-        p.id, p.book, p.number, p.statement, p.solution, p.trust, JSON.stringify(p.techniques), p.difficulty, p.createdAt,
-        p.profile ? JSON.stringify(p.profile) : null, p.sliceId ?? null,
-        format, p.topics ? JSON.stringify(p.topics) : null, canonicalKey, p.templateGroup ?? null, JSON.stringify(sources),
-        p.solutionProvenance ? JSON.stringify(p.solutionProvenance) : null,
-        p.independentVerification ? JSON.stringify(p.independentVerification) : null,
-        p.solutionAssistance?.length ? JSON.stringify(p.solutionAssistance) : null,
-      );
+    const insert = this.db.transaction((problem: Problem) => {
+      const format = problem.format ?? inferExerciseFormat(problem);
+      const canonicalKey = problem.canonicalKey ?? canonicalStatementKey(problem.statement);
+      const sources = problemSources(problem);
+      this.db
+        .prepare('INSERT INTO problems(id, book, number, statement, solution, trust, techniques, difficulty, created_at, profile_json, slice_id, format, topics_json, canonical_key, template_group, sources_json, solution_provenance_json, independent_verification_json, solution_assistance_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(
+          problem.id, problem.book, problem.number, problem.statement, problem.solution, problem.trust,
+          JSON.stringify(problem.techniques), problem.difficulty, problem.createdAt,
+          problem.profile ? JSON.stringify(problem.profile) : null, problem.sliceId ?? null,
+          format, problem.topics ? JSON.stringify(problem.topics) : null, canonicalKey, problem.templateGroup ?? null,
+          JSON.stringify(sources), problem.solutionProvenance ? JSON.stringify(problem.solutionProvenance) : null,
+          problem.independentVerification ? JSON.stringify(problem.independentVerification) : null,
+          problem.solutionAssistance?.length ? JSON.stringify(problem.solutionAssistance) : null,
+        );
+      if (problem.profile) {
+        this.putProblemProfileVector(problem.id, adaptLegacyProblemProfile(problem.profile));
+      }
+    });
+    insert(p);
   }
   updateProblemSources(id: string, sources: ProblemSource[]): void {
     this.db.prepare('UPDATE problems SET sources_json = ? WHERE id = ?').run(JSON.stringify(sources), id);

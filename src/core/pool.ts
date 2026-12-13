@@ -89,7 +89,7 @@ function resolveGraphConcept(graph: KnowledgeGraph, raw: string): string | undef
 }
 
 export function problemConceptKeys(
-  problem: Pick<Problem, 'topics' | 'techniques' | 'profile'>,
+  problem: Pick<Problem, 'topics' | 'techniques' | 'profile' | 'profileVector'>,
   labelFor: (id: string) => string = techniqueLabelFor,
   graph?: KnowledgeGraph,
 ): Set<string> {
@@ -99,6 +99,8 @@ export function problemConceptKeys(
     ...problem.techniques.map((t) => labelFor(t)),
     ...(problem.profile?.skills ?? []),
     ...(problem.profile?.theorems ?? []),
+    ...(problem.profileVector?.skillLabels.value ?? []),
+    ...(problem.profileVector?.theoremLabels.value ?? []),
   ];
   const keys = new Set<string>();
   for (const entry of raw) {
@@ -301,6 +303,21 @@ export function prerequisiteStatus(
     const canonical = resolveGraphConcept(graph, raw);
     if (canonical) required.add(canonical);
     else if (raw.trim()) unresolved.add(raw.trim());
+  }
+
+  const concrete = problem.profileVector?.concretePrerequisites;
+  const trustedSources = new Set(['author_solution', 'human_review']);
+  if (
+    concrete?.value &&
+    concrete.confidence !== null &&
+    concrete.confidence >= 0.8 &&
+    trustedSources.has(concrete.source)
+  ) {
+    for (const requirement of concrete.value) {
+      if (requirement.confidence >= 0.8 && graph.nodes.has(requirement.nodeId)) {
+        required.add(requirement.nodeId);
+      }
+    }
   }
 
   const unmet: string[] = [];

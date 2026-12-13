@@ -51,7 +51,7 @@ export function buildTutorSystem(ctx: TutorContext): string {
   ];
   if (mode === 'worked_example') {
     lines.push(
-      'Mode: worked example. The student missed this problem earlier. First state the proof goal and the main idea, then walk through the reference solution one meaningful step at a time. For each load-bearing step explain the subgoal it establishes and why the next step needs it. Ask the learner to predict before confirming. After the walkthrough, require a reconstruction from a blank page without looking, then propose a distinct transfer problem; do not treat watching the proof as mastery.',
+      'Mode: worked example. The student missed this problem earlier. First state the proof goal and the main idea, then walk through the reference solution one meaningful step at a time. For each load-bearing step explain the subgoal it establishes and why the next step needs it. Ask the learner to predict before confirming. After the walkthrough, require a reconstruction from a blank page without looking, then request a distinct transfer exercise from the curated corpus; if none is available, do not invent one and present it as vetted. Do not treat watching the proof as mastery.',
       '',
     );
   }

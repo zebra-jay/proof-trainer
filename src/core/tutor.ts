@@ -2,6 +2,7 @@ import type { Confidence, ErrorType, HintLevel, ItemMode, Outcome, Problem, Proo
 import { subjectForTechnique, techniqueLabelFor } from '../shared/subjects';
 import { HINT_NAMES } from './session';
 import { allBottleneckInstructions, buildProofArchitectureGuide, renderProofArchitectureGuide } from './proof-architecture';
+import { renderLearnerPreferences, type LearnerPreferences } from './learner-preferences';
 
 const ERROR_TYPES: ErrorType[] = ['wrong_technique', 'execution_gap', 'forgotten_fact', 'slip'];
 const STEP_STATUSES: StepStatus[] = ['valid', 'unjustified', 'wrong'];

@@ -1,59 +1,23 @@
-import type { ArgumentType, Confidence, ProblemProfile } from '../shared/types';
+import type {
+  ArgumentType,
+  Confidence,
+  ProblemProfile,
+  ProfileEstimate,
+  ProfileEvidenceSource,
+  ProblemProfileVector,
+  LegacyProfileProjection,
+  ProfileValidationIssue,
+  ConceptRequirement,
+} from '../shared/types';
 
-export type ProfileEvidenceSource =
-  | 'author_solution'
-  | 'human_review'
-  | 'model_estimate'
-  | 'legacy_profile'
-  | 'unknown';
-
-export interface ProfileEstimate<T> {
-  /** Null means genuinely unknown; do not fill gaps with a global difficulty score. */
-  value: T | null;
-  /** Confidence in this field only, not confidence in the whole problem profile. */
-  confidence: number | null;
-  source: ProfileEvidenceSource;
-  rationale: string;
-  sourceRef?: string | null;
-}
-
-export interface ConceptRequirement {
-  /** Canonical knowledge-graph node ID. Free-text labels are not accepted here. */
-  nodeId: string;
-  /** Evidence confidence for this individual prerequisite edge. */
-  confidence: number;
-  rationale: string;
-}
-
-export interface ProblemProfileVector {
-  version: 1;
-  argumentCount: ProfileEstimate<number>;
-  reasoningDepth: ProfileEstimate<number>;
-  concretePrerequisites: ProfileEstimate<ConceptRequirement[]>;
-  softPrerequisites: ProfileEstimate<ConceptRequirement[]>;
-  abstractionLevel: ProfileEstimate<number>;
-  strategicDemand: ProfileEstimate<number>;
-  technicalDemand: ProfileEstimate<number>;
-  proofComplexity: ProfileEstimate<number>;
-  estimatedEffortMinutes: ProfileEstimate<number>;
-  transferPotential: ProfileEstimate<number>;
-  argumentTypes: ProfileEstimate<ArgumentType[]>;
-  /** Legacy free-text associations are retained as labels, never promoted to graph IDs. */
-  theoremLabels: ProfileEstimate<string[]>;
-  skillLabels: ProfileEstimate<string[]>;
-  legacyPrerequisiteLabels: ProfileEstimate<string[]>;
-}
-
-export interface LegacyProfileProjection {
-  vector: ProblemProfileVector;
-  /** Old 0–100 scalar retained for display/backward compatibility only. */
-  legacyDifficulty: number;
-}
-
-export interface ProfileValidationIssue {
-  path: string;
-  message: string;
-}
+export type {
+  ProfileEvidenceSource,
+  ProfileEstimate,
+  ConceptRequirement,
+  ProblemProfileVector,
+  LegacyProfileProjection,
+  ProfileValidationIssue,
+} from '../shared/types';
 
 const UNKNOWN = <T>(): ProfileEstimate<T> => ({
   value: null,

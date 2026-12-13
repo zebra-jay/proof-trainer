@@ -89,16 +89,23 @@ function resolveGraphConcept(graph: KnowledgeGraph, raw: string): string | undef
 }
 
 export function problemConceptKeys(
-  problem: Pick<Problem, 'topics' | 'techniques' | 'profile'>,
+  problem: Pick<Problem, 'topics' | 'techniques' | 'profile' | 'profileVector'>,
   labelFor: (id: string) => string = techniqueLabelFor,
   graph?: KnowledgeGraph,
 ): Set<string> {
+  const reviewedVectorLabels = (estimate: NonNullable<Problem['profileVector']>['skillLabels']): string[] =>
+    estimate.value && estimate.confidence !== null && estimate.confidence >= 0.8 &&
+    (estimate.source === 'author_solution' || estimate.source === 'human_review')
+      ? estimate.value
+      : [];
   const raw: string[] = [
     ...(problem.topics ?? []),
     ...problem.techniques,
     ...problem.techniques.map((t) => labelFor(t)),
     ...(problem.profile?.skills ?? []),
     ...(problem.profile?.theorems ?? []),
+    ...reviewedVectorLabels(problem.profileVector?.skillLabels ?? { value: null, confidence: null, source: 'unknown', rationale: '' }),
+    ...reviewedVectorLabels(problem.profileVector?.theoremLabels ?? { value: null, confidence: null, source: 'unknown', rationale: '' }),
   ];
   const keys = new Set<string>();
   for (const entry of raw) {
@@ -260,21 +267,28 @@ export function buildLearnerConceptMastery(
  * Unknown/external prerequisites do not deadlock the learner.
  */
 export interface PrerequisiteStatus {
-  /** Canonical concept IDs that are taught elsewhere in the corpus but not yet demonstrated. */
+  /** Canonical hard prerequisites taught elsewhere in the corpus but not yet demonstrated. */
   unmet: string[];
-  /** Free-text prerequisite labels that do not resolve to a canonical concept. Never used as hard gates. */
+  /** Canonical node IDs referenced by vector metadata but absent from the active graph. Never hard gates. */
   unresolved: string[];
-  /** Known canonical prerequisites with no other exercise in this corpus to teach them. */
+  /** Known canonical hard prerequisites with no other exercise in this corpus to teach them. */
   unavailable: string[];
+  /** Reviewed soft prerequisites not yet demonstrated; advisory only, never a gate. */
+  soft: string[];
+  /** Legacy prerequisite labels without a hard/soft classification; never used as gates. */
+  unclassified: string[];
 }
 
 /**
  * Resolve hard prerequisites against the canonical graph.
  *
- * A problem's graph concepts inherit their direct graph prerequisites. Explicit
- * profile.prerequisites are also hard requirements when they resolve to a graph
- * node. Skills, theorems, and topics describe what an exercise uses or develops;
- * they are not themselves prerequisite declarations.
+ * A problem's graph concepts inherit their direct graph prerequisites.
+ * Profile-vector concrete prerequisites are gated only when both estimate and
+ * edge confidence are >= 0.8 and the source is author_solution or human_review.
+ * Soft prerequisites and model/legacy estimates never hard-block. Legacy
+ * profile.prerequisites are unclassified free text, not hard gates. Skills,
+ * theorems, and topics describe what an exercise uses or develops; they are not
+ * themselves prerequisite declarations.
  *
  * Unknown labels and graph concepts absent from the corpus are reported but do
  * not block scheduling. This prevents incomplete metadata or a narrow corpus
@@ -290,6 +304,8 @@ export function prerequisiteStatus(
   const required = new Set<string>();
   const unresolved = new Set<string>();
   const unavailable = new Set<string>();
+  const soft = new Set<string>();
+  const unclassified = new Set<string>();
 
   for (const concept of problemConceptKeys(problem, labelFor, graph)) {
     if (graph.nodes.has(concept)) {
@@ -297,10 +313,53 @@ export function prerequisiteStatus(
     }
   }
 
+  // Legacy free-text labels have no hard/soft classification; preserve them for review only.
   for (const raw of problem.profile?.prerequisites ?? []) {
-    const canonical = resolveGraphConcept(graph, raw);
-    if (canonical) required.add(canonical);
-    else if (raw.trim()) unresolved.add(raw.trim());
+    if (raw.trim()) unclassified.add(raw.trim());
+  }
+  for (const raw of problem.profileVector?.legacyPrerequisiteLabels.value ?? []) {
+    if (raw.trim()) unclassified.add(raw.trim());
+  }
+
+  const concrete = problem.profileVector?.concretePrerequisites;
+  const trustedSources = new Set(['author_solution', 'human_review']);
+  const hardPrerequisiteConfidence = 0.8;
+  if (concrete?.value) {
+    for (const requirement of concrete.value) {
+      if (!graph.nodes.has(requirement.nodeId)) {
+        unresolved.add(requirement.nodeId);
+        continue;
+      }
+      if (
+        concrete.confidence !== null &&
+        concrete.confidence >= hardPrerequisiteConfidence &&
+        trustedSources.has(concrete.source) &&
+        requirement.confidence >= hardPrerequisiteConfidence
+      ) {
+        required.add(requirement.nodeId);
+      }
+    }
+  }
+
+  const softEstimate = problem.profileVector?.softPrerequisites;
+  if (softEstimate?.value) {
+    for (const requirement of softEstimate.value) {
+      if (!graph.nodes.has(requirement.nodeId)) {
+        unresolved.add(requirement.nodeId);
+        continue;
+      }
+      if (
+        !Number.isFinite(requirement.confidence) ||
+        requirement.confidence < 0.5 ||
+        softEstimate.confidence === null ||
+        !Number.isFinite(softEstimate.confidence) ||
+        softEstimate.confidence < 0.5 ||
+        !trustedSources.has(softEstimate.source)
+      ) continue;
+      const providers = corpusIndex.get(requirement.nodeId);
+      const hasOtherProvider = !!providers && [...providers].some((providerId) => providerId !== problem.id);
+      if (hasOtherProvider && !mastery.get(requirement.nodeId)?.demonstrated) soft.add(requirement.nodeId);
+    }
   }
 
   const unmet: string[] = [];
@@ -318,6 +377,8 @@ export function prerequisiteStatus(
     unmet: [...unmet].sort(),
     unresolved: [...unresolved].sort(),
     unavailable: [...unavailable].sort(),
+    soft: [...soft].sort(),
+    unclassified: [...unclassified].sort(),
   };
 }
 

@@ -243,10 +243,13 @@ export class Store {
     const solutionProvenance = json<AuthorSolutionProvenance>(r.solution_provenance_json ?? null);
     const independentVerification = json<IndependentVerification>(r.independent_verification_json ?? null);
     const solutionAssistance = json<SolutionAssistanceRecord[]>(r.solution_assistance_json ?? null) ?? undefined;
+    const profileVector = this.getProblemProfileVector(r.id)?.vector;
     const problem: Problem = {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
       trust: r.trust as Trust, techniques, difficulty: r.difficulty, createdAt: r.created_at,
-      profile, sliceId: r.slice_id ?? null,
+      profile,
+      ...(profileVector ? { profileVector } : {}),
+      sliceId: r.slice_id ?? null,
       format: storedFormat ?? inferExerciseFormat({ format: undefined, statement: r.statement, profile }),
       topics,
       canonicalKey: r.canonical_key ?? canonicalStatementKey(r.statement),
@@ -274,7 +277,9 @@ export class Store {
           problem.independentVerification ? JSON.stringify(problem.independentVerification) : null,
           problem.solutionAssistance?.length ? JSON.stringify(problem.solutionAssistance) : null,
         );
-      if (problem.profile) {
+      if (problem.profileVector) {
+        this.putProblemProfileVector(problem.id, { vector: problem.profileVector, legacyDifficulty: problem.difficulty });
+      } else if (problem.profile) {
         this.putProblemProfileVector(problem.id, adaptLegacyProblemProfile(problem.profile));
       }
     });

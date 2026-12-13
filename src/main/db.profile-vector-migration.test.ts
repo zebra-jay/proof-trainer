@@ -40,6 +40,7 @@ describe('legacy profile-vector bridge', () => {
       const projection = store.getProblemProfileVector('legacy-profile-1');
       expect(projection?.legacyDifficulty).toBe(22);
       expect(projection?.vector.argumentTypes.value).toEqual(['direct', 'induction']);
+      expect(store.getProblem('legacy-profile-1')?.profileVector).toEqual(projection?.vector);
       expect(projection?.vector.theoremLabels.value).toEqual(['Uniqueness of identity']);
       expect(projection?.vector.skillLabels.value).toEqual(['Apply subgroup criterion']);
       expect(projection?.vector.legacyPrerequisiteLabels.value).toEqual(['Sets', 'Binary operations']);
@@ -63,6 +64,7 @@ describe('legacy profile-vector bridge', () => {
       const migratedStore = new Store(db);
       const projection = migratedStore.getProblemProfileVector('legacy-profile-1');
       expect(projection?.vector.argumentTypes.value).toEqual(['direct', 'induction']);
+      expect(migratedStore.getProblem('legacy-profile-1')?.profileVector).toEqual(projection?.vector);
       expect(projection?.vector.legacyPrerequisiteLabels.value).toEqual(['Sets', 'Binary operations']);
       expect(projection?.vector.concretePrerequisites.value).toBeNull();
       expect(migratedStore.listProblemProfileVectors().size).toBe(1);

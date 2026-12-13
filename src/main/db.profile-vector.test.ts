@@ -64,8 +64,19 @@ describe('SQLite problem profile-vector persistence', () => {
       expect(store.getProblemProfileVector('problem-vector-1')).toEqual(expected);
       expect(store.getProblem('problem-vector-1')?.difficulty).toBe(22);
       expect(store.getProblem('problem-vector-1')?.profile).toBeNull();
+      expect(store.getProblem('problem-vector-1')?.profileVector).toEqual(expected.vector);
       expect(store.getProblemProfileVector('problem-vector-1')?.vector.reasoningDepth.value).toBeNull();
       expect(store.getProblemProfileVector('problem-vector-1')?.vector.reasoningDepth.source).toBe('unknown');
+    });
+  });
+
+  it('hydrates a supplied vector when a problem is inserted', () => {
+    withStore((store) => {
+      const expected = projection();
+      store.deleteProblem('problem-vector-1');
+      store.insertProblem({ ...problem(), profileVector: expected.vector });
+      expect(store.getProblem('problem-vector-1')?.profileVector).toEqual(expected.vector);
+      expect(store.getProblemProfileVector('problem-vector-1')).toEqual(expected);
     });
   });
 

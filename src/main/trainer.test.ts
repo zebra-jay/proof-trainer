@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API_METHODS } from '../shared/api';
 import type { NewProblem } from '../shared/types';
+import { emptyProblemProfileVector } from '../core/profile-vector';
 import { openDb, Store } from './db';
 import type { LlmFn, LlmRequest } from './llm';
 import { localDate, Trainer } from './trainer';
@@ -381,7 +382,7 @@ describe('offline problem-pack import', () => {
 
 describe('unified portfolio sessions and reasons', () => {
   it('exposes today mix, selection reasons, formats, and prerequisite gating end to end', async () => {
-    const { trainer } = setup({ hasKey: false });
+    const { trainer, store } = setup({ hasKey: false });
     await trainer.addProblem(np('1', {
       techniques: ['subgroup_test'],
       format: 'fluency_drill',
@@ -400,6 +401,15 @@ describe('unified portfolio sessions and reasons', () => {
         theorems: [], skills: ['Quotient groups'], prerequisites: ['Subgroup criterion'], confidence: 'high', rationale: 'Needs subgroup criterion.',
       },
     }));
+    const advanced = store.allProblems().find((problem) => problem.number === '2')!;
+    const advancedVector = emptyProblemProfileVector();
+    advancedVector.concretePrerequisites = {
+      value: [{ nodeId: 'subgroups', confidence: 0.95, rationale: 'The author solution applies the subgroup criterion.' }],
+      confidence: 0.95,
+      source: 'author_solution',
+      rationale: 'Explicitly used as a prerequisite by the author solution.',
+    };
+    store.putProblemProfileVector(advanced.id, { vector: advancedVector, legacyDifficulty: 45 });
     await trainer.addProblem(np('3', {
       techniques: ['permutations'],
       format: 'example_counterexample',

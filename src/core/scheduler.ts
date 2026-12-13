@@ -392,11 +392,18 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
     if (reasons.length === 0) reasons.push(`Matches current level (${level(primary(best.p))}/5) in ${primaryLabel}`);
     reasons.push('All resolvable hard prerequisites are met');
     if (prerequisiteInfo.unresolved.length > 0) {
-      reasons.push(`Unresolved prerequisite labels (not used as gates): ${prerequisiteInfo.unresolved.slice(0, 3).join(', ')}`);
+      reasons.push(`Unresolved canonical prerequisite IDs (not used as gates): ${prerequisiteInfo.unresolved.slice(0, 3).join(', ')}`);
     }
     if (prerequisiteInfo.unavailable.length > 0) {
       const labels = prerequisiteInfo.unavailable.map((id) => graph.nodes.get(id)?.label ?? id);
       reasons.push(`Prerequisites not covered by another corpus exercise (not blocking): ${labels.slice(0, 3).join(', ')}`);
+    }
+    if (prerequisiteInfo.soft.length > 0) {
+      const labels = prerequisiteInfo.soft.map((id) => graph.nodes.get(id)?.label ?? id);
+      reasons.push(`Helpful soft prerequisites not yet demonstrated (not blocking): ${labels.slice(0, 3).join(', ')}`);
+    }
+    if (prerequisiteInfo.unclassified.length > 0) {
+      reasons.push(`Unclassified legacy prerequisite labels (not used as gates): ${prerequisiteInfo.unclassified.slice(0, 3).join(', ')}`);
     }
 
     const summary = best.weakHits > 0

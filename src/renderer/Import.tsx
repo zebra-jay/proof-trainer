@@ -258,7 +258,7 @@ export function Import({ onChange, goTo }: { onChange: () => void; goTo: (t: 'li
           {preview.warnings.map((w, i) => <div className="note" key={i}>{w}</div>)}
           <div className="card">
             <h3>Author-solution provenance (shared by this PDF import)</h3>
-            <p className="sub">A solution string alone is not enough for qualified-core practice. Fill in the source and rights details, then independently check each solution. Otherwise these exercises are retained as candidates and not scheduled.</p>
+            <p className="sub">A solution string alone is not enough for qualified-core practice. Fill in the source and rights details, then independently check each solution. Otherwise these exercises are retained as candidates, excluded from the qualified core, and used only in a clearly labelled candidate fallback when no qualified-core material is eligible.</p>
             <label>Solution author</label>
             <input value={sourceAuthor} onChange={(e) => setSourceAuthor(e.target.value)} placeholder="Author name as printed" />
             <label>Edition / version</label>

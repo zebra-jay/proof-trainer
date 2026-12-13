@@ -7,7 +7,7 @@ export function Today(props: {
   today: TodayInfo | null;
   settings: Settings | null;
   onStart: () => void;
-  goTo: (t: 'library' | 'settings') => void;
+  goTo: (t: 'library' | 'settings' | 'topics') => void;
 }) {
   const { today, settings } = props;
   if (!today) return <div className="empty">Loading…</div>;
@@ -17,6 +17,9 @@ export function Today(props: {
     <>
       <h1>Today</h1>
       <p className="sub">The app builds a varied workout across eligible topics and formats. When the budget is used, you stop.</p>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className="btn ghost small" onClick={() => props.goTo('topics')}>Explore mathematical topics</button>
+      </div>
 
       {settings && !settings.apiKeySet && (
         <div className="card">

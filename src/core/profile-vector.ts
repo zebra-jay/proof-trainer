@@ -104,6 +104,12 @@ function validateEstimate<T>(
     issues.push({ path, message: 'Estimate must be an object.' });
     return;
   }
+  if (value.evidenceRefs !== undefined && (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim()))) {
+    issues.push({ path, message: 'evidenceRefs must contain only non-empty source locators.' });
+  }
+  if (value.sourceRef !== undefined && value.sourceRef !== null && (typeof value.sourceRef !== 'string' || !value.sourceRef.trim())) {
+    issues.push({ path, message: 'sourceRef must be non-empty text when supplied.' });
+  }
   if (value.value === null) {
     if (value.source !== 'unknown') issues.push({ path, message: 'Unknown values must use source="unknown".' });
     if (value.confidence !== null) issues.push({ path, message: 'Unknown values must have null confidence.' });
@@ -115,12 +121,6 @@ function validateEstimate<T>(
     issues.push({ path, message: 'Known values require confidence in [0, 1].' });
   }
   if (typeof value.rationale !== 'string' || !value.rationale.trim()) issues.push({ path, message: 'Known values require a rationale.' });
-  if (value.sourceRef !== undefined && value.sourceRef !== null && (typeof value.sourceRef !== 'string' || !value.sourceRef.trim())) {
-    issues.push({ path, message: 'sourceRef must be non-empty text when supplied.' });
-  }
-  if (value.evidenceRefs !== undefined && (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim()))) {
-    issues.push({ path, message: 'evidenceRefs must contain only non-empty source locators.' });
-  }
   validateValue(value.value, path, issues);
 }
 

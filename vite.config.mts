@@ -11,9 +11,9 @@ export default defineConfig(({ mode }) => ({
       name: 'proof-trainer-web-api-bridge',
       enforce: 'pre' as const,
       transform(code: string, id: string) {
-        const sourcePath = id.split('?')[0].replace(/\\\\/g, '/');
+        const sourcePath = id.split('?')[0].replace(/\\/g, '/');
         if (sourcePath.endsWith('/src/renderer/main.tsx')) {
-          return { code: `import './web-api';\\n${code}`, map: null };
+          return { code: "import './web-api';\n" + code, map: null };
         }
         return null;
       },

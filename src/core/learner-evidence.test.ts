@@ -73,6 +73,7 @@ describe('atomic-skill learner evidence', () => {
     ledger = recordEvidence(ledger, observation('i2', 'independent', { taskId: 'task-b' }));
     ledger = recordEvidence(ledger, observation('r1', 'retained', {
       taskId: 'delayed-recall',
+      occurredAt: '2026-12-02T10:00:00Z',
       provenance: { source: 'delayed_review', sourceId: 'review-1' },
     }));
     expect(summarizeCapability(ledger, 'subgroups', 'definition_use').status).toBe('demonstrated');
@@ -121,6 +122,72 @@ describe('atomic-skill learner evidence', () => {
     expect(summaries.map((item) => `${item.nodeId}:${item.dimension}`)).toEqual([
       'cosets:recall', 'subgroups:definition_use', 'subgroups:strategy',
     ]);
+  });
+
+
+  it('rejects retained evidence without prior independent success or before the 24-hour boundary', () => {
+    expect(() => recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('r0', 'retained', {
+      occurredAt: '2026-12-03T10:00:00Z',
+    }))).toThrow(/prior successful independent/);
+
+    const practiced = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', {
+      occurredAt: '2026-12-01T10:00:00Z',
+    }));
+    expect(() => recordEvidence(practiced, observation('r1', 'retained', {
+      occurredAt: '2026-12-02T09:59:59Z',
+      provenance: { source: 'delayed_review', sourceId: 'review-early' },
+    }))).toThrow(/24 hours/);
+
+    const exactBoundary = recordEvidence(practiced, observation('r2', 'retained', {
+      occurredAt: '2026-12-02T10:00:00Z',
+      provenance: { source: 'delayed_review', sourceId: 'review-boundary' },
+    }));
+    expect(exactBoundary.observations.at(-1)?.kind).toBe('retained');
+  });
+
+  it('measures retention from the latest relevant practice, including later assistance', () => {
+    let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', {
+      occurredAt: '2026-12-01T10:00:00Z',
+    }));
+    ledger = recordEvidence(ledger, observation('a1', 'assisted', {
+      occurredAt: '2026-12-02T10:00:00Z',
+    }));
+    expect(() => recordEvidence(ledger, observation('r1', 'retained', {
+      occurredAt: '2026-12-03T09:00:00Z',
+      provenance: { source: 'delayed_review', sourceId: 'review-too-soon' },
+    }))).toThrow(/24 hours/);
+    expect(() => recordEvidence(ledger, observation('r2', 'retained', {
+      occurredAt: '2026-12-03T10:00:00Z',
+      provenance: { source: 'delayed_review', sourceId: 'review-due' },
+    }))).not.toThrow();
+  });
+
+  it('requires demonstrated independent success on two distinct tasks before transfer', () => {
+    const one = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', {
+      taskId: 'task-a',
+    }));
+    expect(() => recordEvidence(one, observation('t1', 'transfer', {
+      taskId: 'transfer-task',
+      provenance: { source: 'transfer_task', sourceId: 'transfer-early' },
+    }))).toThrow(/two distinct tasks/);
+
+    const demonstrated = recordEvidence(one, observation('i2', 'independent', {
+      taskId: 'task-b',
+    }));
+    const transferred = recordEvidence(demonstrated, observation('t1', 'transfer', {
+      taskId: 'transfer-task',
+      provenance: { source: 'transfer_task', sourceId: 'transfer-valid' },
+    }));
+    expect(summarizeCapability(transferred, 'subgroups', 'definition_use').transferSuccessCount).toBe(1);
+  });
+
+  it('rejects transfer evidence that reuses a previously attempted task', () => {
+    let ledger = recordEvidence(EMPTY_EVIDENCE_LEDGER, observation('i1', 'independent', { taskId: 'task-a' }));
+    ledger = recordEvidence(ledger, observation('i2', 'independent', { taskId: 'task-b' }));
+    expect(() => recordEvidence(ledger, observation('t1', 'transfer', {
+      taskId: 'task-a',
+      provenance: { source: 'transfer_task', sourceId: 'transfer-repeat' },
+    }))).toThrow(/not previously attempted/);
   });
 
   it('does not mutate the prior ledger when appending', () => {

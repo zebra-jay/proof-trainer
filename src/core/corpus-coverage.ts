@@ -112,16 +112,16 @@ export function buildCorpusCoverage(
     }
   }
 
-  const aliasIndex = new Map<string, string>();
+  const aliasIndex = new Map<string, { targetKey: string; target: string }>();
   for (const [alias, target] of Object.entries(aliases)) {
     const aliasKey = normalizeCoverageLabel(alias);
     const targetKey = normalizeCoverageLabel(target);
     if (!aliasKey || !targetKey) continue;
     const previous = aliasIndex.get(aliasKey);
-    if (previous && previous !== targetKey) {
+    if (previous && previous.targetKey !== targetKey) {
       throw new Error(`Conflicting aliases normalize to "${aliasKey}".`);
     }
-    aliasIndex.set(aliasKey, targetKey);
+    aliasIndex.set(aliasKey, { targetKey, target });
   }
 
   const problemIds = new Set<string>();
@@ -153,10 +153,10 @@ export function buildCorpusCoverage(
       for (const label of unique(group.labels)) {
         const rawKey = normalizeCoverageLabel(label);
         const aliasTarget = aliasIndex.get(rawKey);
-        const targetKey = aliasTarget ?? rawKey;
+        const targetKey = aliasTarget?.targetKey ?? rawKey;
         const targets = index.get(targetKey) ?? [];
         if (aliasTarget && targets.length === 0) {
-          invalidTargets.set(rawKey, { alias: label, target: aliases[label] ?? aliasTarget });
+          invalidTargets.set(rawKey, { alias: label, target: aliasTarget.target });
         }
         const allowedIds = new Set(group.categories.map((category) => category.id));
         const applicable = targets.filter((target) => allowedIds.has(target.categoryId));

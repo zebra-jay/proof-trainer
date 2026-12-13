@@ -4,6 +4,9 @@ export type HintLevel = 0 | 1 | 2 | 3 | 4;
 export type Trust = 'book' | 'generated_agree' | 'none';
 export type StepStatus = 'valid' | 'unjustified' | 'wrong';
 export type Confidence = 'high' | 'medium' | 'low';
+
+/** Narrowest observed failure point in a learner's mathematical reasoning. */
+export type ProofBottleneck = 'knowledge' | 'parsing' | 'recognition' | 'strategy' | 'decomposition' | 'execution' | 'communication';
 export type ItemMode = 'cold' | 'worked_example';
 export type Phase = 'plan' | 'working' | 'judged' | 'done';
 
@@ -137,6 +140,8 @@ export interface StepCheck {
 
 export interface Verdict {
   steps: StepCheck[];
+  /** Structured diagnostic from the judge; null when no narrow bottleneck is supported. */
+  bottleneck?: ProofBottleneck | null;
   holds: boolean;
   firstBreakStep: number | null;
   errorType: ErrorType | null;

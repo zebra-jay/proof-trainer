@@ -7,6 +7,7 @@ import { openDb, Store } from './db';
 import { claudeClient } from './llm';
 import { PdfImporter } from './pdfimport';
 import { DEFAULTS, Trainer } from './trainer';
+import { recordCompletedAttemptEvidence } from './evidence-runtime';
 import { SUBJECT_PRESETS } from '../shared/subjects';
 
 const KEY_SETTING = 'apiKeyEnc';
@@ -77,7 +78,19 @@ app.whenReady().then(() => {
         if (patch.apiKey !== undefined && patch.apiKey.trim()) writeKey(store, patch.apiKey.trim());
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (trainer as any)[name](...args);
+      const result = await (trainer as any)[name](...args);
+      if (name === 'finishAttempt' && typeof args[0] === 'string') {
+        try {
+          const evidence = recordCompletedAttemptEvidence(store, args[0]);
+          if (evidence.recorded) {
+            console.info('Recorded learner evidence:', evidence.evidenceId, evidence.dimension, evidence.outcome);
+          }
+        } catch (error) {
+          // Finishing an attempt must not fail because an optional evidence observation could not be persisted.
+          console.warn('Could not record learner evidence for completed attempt:', error);
+        }
+      }
+      return result;
     });
   }
 

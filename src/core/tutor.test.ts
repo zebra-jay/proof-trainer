@@ -58,7 +58,7 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('Distinguish the clever idea from routine checking');
     expect(prompt).toContain('identify it explicitly instead of silently fixing it');
     expect(prompt).toContain('recognition cue');
-    expect(prompt).toContain('why the next step needs it');
+    expect(prompt).toContain('how a later step depends on it');
     expect(prompt).toContain('reconstruction from a blank page');
     expect(prompt).toContain('distinct transfer exercise');
     expect(prompt).toContain('Do not treat watching the proof as mastery');

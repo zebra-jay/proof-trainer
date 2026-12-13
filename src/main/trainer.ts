@@ -231,6 +231,140 @@ export class Trainer {
       solutionAssistance: p.solutionAssistance ?? [],
     };
   }
+  private readDiagnosticState(): DiagnosticState | null {
+    const raw = this.store.getSetting('diagnosticState');
+    if (!raw) return null;
+    try {
+      const value: unknown = JSON.parse(raw);
+      if (!value || typeof value !== 'object' || (value as DiagnosticState).version !== 1) {
+        throw new Error('Invalid diagnostic state.');
+      }
+      return value as DiagnosticState;
+    } catch {
+      throw new Error('Saved diagnostic state is invalid. Cancel the diagnostic to start a fresh one.');
+    }
+  }
+
+  private diagnosticCandidates(): Map<string, DiagnosticProblem> {
+    const dimensionFor = (format: ExerciseFormat): CapabilityDimension => {
+      switch (format) {
+        case 'fluency_drill': return 'execution';
+        case 'recall_discrimination': return 'recall';
+        case 'example_counterexample': return 'understanding';
+        case 'method_selection': return 'strategy';
+        case 'proof_fragment': return 'decomposition';
+        case 'proof_diagnosis': return 'understanding';
+        case 'transfer': return 'transfer';
+        case 'full_proof': return 'execution';
+      }
+    };
+    const byNode = new Map<string, Array<{ problem: Problem; dimension: CapabilityDimension; effort: number }>>();
+    for (const problem of this.store.allProblems()) {
+      if (assessCorpusAdmission(problem).status !== 'qualified') continue;
+      const nodes = canonicalEvidenceNodes(problem);
+      if (nodes.length !== 1) continue;
+      const format = problem.format ?? inferExerciseFormat(problem);
+      const dimension = dimensionFor(format);
+      const effort = problem.profileVector?.estimatedEffortMinutes;
+      const effortMinutes = effort && effort.value !== null && effort.source !== 'unknown' &&
+        effort.confidence !== null && effort.confidence >= 0.7 ? effort.value : 9999;
+      const list = byNode.get(nodes[0]) ?? [];
+      list.push({ problem, dimension, effort: effortMinutes });
+      byNode.set(nodes[0], list);
+    }
+    const result = new Map<string, DiagnosticProblem>();
+    for (const [nodeId, candidates] of byNode) {
+      candidates.sort((a, b) => a.effort - b.effort || a.problem.id.localeCompare(b.problem.id));
+      const selected = candidates[0];
+      const node = SEED_GRAPH.nodes.get(nodeId);
+      if (!node) continue;
+      const format = selected.problem.format ?? inferExerciseFormat(selected.problem);
+      const probeId = `diagnostic:${nodeId}:${selected.dimension}:${selected.problem.id}`;
+      result.set(probeId, {
+        id: selected.problem.id,
+        book: selected.problem.book,
+        number: selected.problem.number,
+        statement: selected.problem.statement,
+        solution: selected.problem.solution,
+        format,
+        nodeId,
+        nodeLabel: node.label,
+        dimension: selected.dimension,
+      });
+    }
+    return result;
+  }
+
+  private diagnosticInfo(state = this.readDiagnosticState()): DiagnosticInfo {
+    if (!state) return {
+      state: null, placement: null, next: null, currentProblem: null,
+      lastResult: null, lastAnsweredProblem: null, availableProbeCount: this.diagnosticCandidates().size,
+    };
+    const candidates = this.diagnosticCandidates();
+    const currentGraph = SEED_GRAPH;
+    const ledger = this.store.getEvidenceLedger();
+    const next = nextProbe(currentGraph, state, ledger);
+    const lastResult = state.results[state.results.length - 1] ?? null;
+    const lastProbe = lastResult ? state.probes.find((probe) => probe.id === lastResult.probeId) : null;
+    const lastAnsweredProblem = lastProbe ? candidates.get(lastProbe.id) ?? null : null;
+    return {
+      state,
+      placement: diagnosticPlacement(currentGraph, state, ledger),
+      next,
+      currentProblem: next ? candidates.get(next.probe.id) ?? null : null,
+      lastResult,
+      lastAnsweredProblem,
+      availableProbeCount: candidates.size,
+    };
+  }
+
+  async getDiagnostic(): Promise<DiagnosticInfo> {
+    return this.diagnosticInfo();
+  }
+
+  async startDiagnostic(maxProbes = 12): Promise<DiagnosticInfo> {
+    if (!Number.isInteger(maxProbes) || maxProbes < 1 || maxProbes > 40) {
+      throw new Error('Choose a diagnostic budget between 1 and 40 probes.');
+    }
+    const candidates = this.diagnosticCandidates();
+    if (candidates.size === 0) throw new Error('No qualified, single-concept diagnostic problems are available yet.');
+    const probes: DiagnosticProbe[] = [...candidates.entries()].map(([id, problem]) => ({
+      id, nodeId: problem.nodeId, dimension: problem.dimension,
+    }));
+    const state = createDiagnostic(SEED_GRAPH, randomUUID(), probes, { maxProbes });
+    this.store.setSetting('diagnosticState', JSON.stringify(state));
+    return this.diagnosticInfo(state);
+  }
+
+  async submitDiagnosticResult(
+    probeId: string,
+    outcome: ProbeOutcome,
+    assistance: AssistanceLevel,
+  ): Promise<DiagnosticInfo> {
+    if (!['success', 'partial', 'failure'].includes(outcome)) throw new Error('Choose a valid diagnostic outcome.');
+    if (!['none', 'hint', 'worked_example', 'solution'].includes(assistance)) {
+      throw new Error('Choose a valid assistance level.');
+    }
+    const state = this.readDiagnosticState();
+    if (!state) throw new Error('Start a diagnostic before submitting a result.');
+    const next = nextProbe(SEED_GRAPH, state, this.store.getEvidenceLedger());
+    if (!next || next.probe.id !== probeId) throw new Error('This is no longer the current diagnostic problem.');
+    const updated = recordResult(state, {
+      probeId, outcome, assistance, answeredAt: this.now().toISOString(),
+    });
+    const observations = toEvidence(updated).slice(-1);
+    const ledger = this.store.getEvidenceLedger();
+    const fresh = observations.filter((item) => !ledger.observations.some((existing) => existing.id === item.id));
+    if (fresh.length) this.store.appendEvidenceBatch(fresh);
+    this.store.setSetting('diagnosticState', JSON.stringify(updated));
+    return this.diagnosticInfo(updated);
+  }
+
+  async cancelDiagnostic(): Promise<DiagnosticInfo> {
+    this.store.setSetting('diagnosticState', '');
+    return this.diagnosticInfo(null);
+  }
+
   private readCoverageAliases(): CoverageAliases {
     const raw = this.store.getSetting('coverageAliases');
     if (!raw) return {};

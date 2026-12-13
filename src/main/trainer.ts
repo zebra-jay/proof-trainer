@@ -837,7 +837,12 @@ export class Trainer {
       const kept = session.queue.filter((i) => doneKeys.has(itemKey(i)));
       const worked: QueueItem[] = todayDone
         .filter((x) => x.outcome === 'miss')
-        .map((x) => ({ problemId: x.problemId, kind: 'review' as const, mode: 'worked_example' as const }))
+        .map((x) => ({
+          problemId: x.problemId,
+          kind: 'review' as const,
+          mode: 'worked_example' as const,
+          ...(session.queue.some((item) => item.problemId === x.problemId && item.candidate) ? { candidate: true } : {}),
+        }))
         .filter((i) => !kept.some((k) => itemKey(k) === itemKey(i)));
       this.store.putSession(a.sessionDate, [...kept, ...worked], true, session.mix);
       switched = true;

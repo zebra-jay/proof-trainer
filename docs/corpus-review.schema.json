@@ -321,7 +321,7 @@
       "additionalProperties": false,
       "properties": {
         "pedagogicalRole": {
-          "$ref": "#/$defs/estimate"
+          "$ref": "#/$defs.stringEstimate"
         },
         "centralIdea": {
           "type": [
@@ -449,16 +449,16 @@
           ],
           "properties": {
             "format": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs/formatEstimate"
             },
             "overallDifficulty": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs/difficultyEstimate"
             },
             "argumentCount": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.integerEstimate"
             },
             "reasoningDepth": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.integerEstimate"
             },
             "concretePrerequisites": {
               "type": "array",
@@ -473,40 +473,40 @@
               }
             },
             "abstractionLevel": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.unitEstimate"
             },
             "strategicDemand": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.unitEstimate"
             },
             "technicalDemand": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.unitEstimate"
             },
             "proofComplexity": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.unitEstimate"
             },
             "estimatedEffortMinutes": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.effortEstimate"
             },
             "transferPotential": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.unitEstimate"
             },
             "topicLabels": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.stringListEstimate"
             },
             "conceptLabels": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.stringListEstimate"
             },
             "skillLabels": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.stringListEstimate"
             },
             "theoremLabels": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.stringListEstimate"
             },
             "techniqueLabels": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.stringListEstimate"
             },
             "argumentTypes": {
-              "$ref": "#/$defs/estimate"
+              "$ref": "#/$defs.argumentTypesEstimate"
             }
           }
         },
@@ -538,6 +538,376 @@
           }
         },
         "reviewFlags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "numberEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "integerEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "difficultyEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "unitEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "effortEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "stringEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "stringListEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "formatEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "fluency_drill",
+            "recall_discrimination",
+            "example_counterexample",
+            "method_selection",
+            "proof_fragment",
+            "proof_diagnosis",
+            "full_proof",
+            "transfer",
+            null
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "argumentTypesEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "rationale",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "enum": [
+              "direct",
+              "contradiction",
+              "contrapositive",
+              "induction",
+              "construction",
+              "counterexample",
+              "case_analysis",
+              "bijection",
+              "computation",
+              "structural",
+              "extremal"
+            ]
+          }
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
           "type": "array",
           "items": {
             "type": "string",

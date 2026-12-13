@@ -340,22 +340,6 @@ A practical structured profile should preserve at least the following distinct d
 A problem can be computationally simple but strategically difficult, or technically demanding while requiring a familiar proof plan. Preserve those distinctions. For every inferred field, retain provenance, confidence, and uncertainty; do not present generated metadata as ground truth.
 
 
-### 6.5 LLM-assisted extraction and pedagogical review
-
-LLMs may help turn supplied books, solution manuals, and notes into structured corpus candidates. They do not decide what is mathematically true, what the learner has mastered, or what belongs in the qualified corpus. Treat model output as an annotated proposal that must retain evidence and uncertainty.
-
-Keep these stages distinct:
-
-1. **Source extraction:** transcribe the exact exercise statement, subparts, notation, and any source-provided solution. Record source/page/exercise locators and extraction ambiguities. Do not normalize away mathematical distinctions or silently repair OCR.
-2. **Mathematical review:** inspect whether the exercise is well-posed and whether the supplied author solution appears to prove the stated claim. Record suspected gaps, hidden assumptions, mismatches, or uncertainty. Model review is a flag for human attention, not independent verification.
-3. **Pedagogical profiling:** estimate the demands of the problem as separate fields: meaningful argument count, reasoning depth, concrete prerequisites, soft prerequisites, abstraction, strategic choice, technical work, proof complexity, effort, transfer potential, and exercise format. Each field has its own confidence, rationale, and source/evidence references. Null means unknown.
-4. **Curriculum mapping:** propose topic, concept, skill, theorem, and technique labels. Keep source labels and model-suggested labels intact. Resolve them to canonical graph IDs only through a defensible mapping process; a taxonomy category is not a prerequisite edge.
-5. **Human review and admission:** verify transcription, source identity, author-solution correspondence, rights, high-impact prerequisite claims, and any disputed proof. Record who reviewed what and when. Only a qualified author-provided solution plus supported rights and the required independent verification can pass the qualified-core gate.
-
-A problem profile should describe the work the learner must do, not merely the length or appearance of the statement/solution. A long solution is not necessarily conceptually hard; a short proof may hinge on one difficult recognition step. Written lines are not meaningful arguments. A theorem appearing in a solution is not automatically a prerequisite. Estimate strategic demand separately from technical demand. Transfer potential is a hypothesis about useful later assessment, not evidence that transfer occurred. A generated proof map or recognition cue is pedagogical commentary, not source text.
-
-The LLM intake format is specified in docs/LLM_CORPUS_REVIEW.md and docs/corpus-review.schema.json. It is intentionally separate from the app's current v1 import pack. Do not claim that the intake JSON can be imported directly until a compatible adapter/importer is implemented and tested.
-
 ### 6.4 Author-solution admission gate
 
 An exercise is eligible for the qualified core corpus only when an **author-provided solution is available** for that exact exercise or an unambiguously matching exercise in the cited source. This is a corpus admission requirement, not a preference.
@@ -378,6 +362,23 @@ An AI-generated solution must never silently stand in for a missing author solut
 The presence of an author solution does not prove correctness. Independent verification is a separate quality signal; disagreements and uncertainty must remain visible. Respect copyright, licenses, publisher terms, and source access restrictions. Provenance metadata does not itself grant permission to reproduce problem or solution text in the application. When storage or display rights are unclear, retain permitted metadata and a source reference rather than copying protected content.
 
 ---
+
+### 6.5 LLM-assisted extraction and pedagogical review
+
+LLMs may help turn supplied books, solution manuals, and notes into structured corpus candidates. They do not decide what is mathematically true, what the learner has mastered, or what belongs in the qualified corpus. Treat model output as an annotated proposal that must retain evidence and uncertainty.
+
+Keep these stages distinct:
+
+1. **Source extraction:** transcribe the exact exercise statement, subparts, notation, and any source-provided solution. Record source/page/exercise locators and extraction ambiguities. Do not normalize away mathematical distinctions or silently repair OCR.
+2. **Mathematical review:** inspect whether the exercise is well-posed and whether the supplied author solution appears to prove the stated claim. Record suspected gaps, hidden assumptions, mismatches, or uncertainty. Model review is a flag for human attention, not independent verification.
+3. **Pedagogical profiling:** estimate the demands of the problem as separate fields: meaningful argument count, reasoning depth, concrete prerequisites, soft prerequisites, abstraction, strategic choice, technical work, proof complexity, effort, transfer potential, and exercise format. Each field has its own confidence, rationale, and source/evidence references. Null means unknown.
+4. **Curriculum mapping:** propose topic, concept, skill, theorem, and technique labels. Keep source labels and model-suggested labels intact. Resolve them to canonical graph IDs only through a defensible mapping process; a taxonomy category is not a prerequisite edge.
+5. **Human review and admission:** verify transcription, source identity, author-solution correspondence, rights, high-impact prerequisite claims, and any disputed proof. Record who reviewed what and when. Only a qualified author-provided solution plus supported rights and the required independent verification can pass the qualified-core gate.
+
+A problem profile should describe the work the learner must do, not merely the length or appearance of the statement/solution. A long solution is not necessarily conceptually hard; a short proof may hinge on one difficult recognition step. Written lines are not meaningful arguments. A theorem appearing in a solution is not automatically a prerequisite. Estimate strategic demand separately from technical demand. Transfer potential is a hypothesis about useful later assessment, not evidence that transfer occurred. A generated proof map or recognition cue is pedagogical commentary, not source text.
+
+The LLM intake format is specified in docs/LLM_CORPUS_REVIEW.md and docs/corpus-review.schema.json. It is intentionally separate from the app's current v1 import pack. Do not claim that the intake JSON can be imported directly until a compatible adapter/importer is implemented and tested.
+
 
 ## 7. Scaffolding, hints, and proof fading
 

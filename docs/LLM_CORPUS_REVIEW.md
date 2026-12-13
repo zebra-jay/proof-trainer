@@ -33,7 +33,7 @@ For each batch, provide (1) problem pages with visible numbering; (2) matching a
 - If no author solution is supplied, write null. If a match is ambiguous, record the ambiguity and do not guess.
 - Keep editorial additions, OCR repairs, and normalized notation in separate notes. Never silently alter the source transcription.
 - Cite page/section/exercise locators for both statement and solution.
-- Notes may explain a definition or theorem, but do not convert expository paragraphs into fabricated exercises.
+- Notes may explain a definition or theorem. If notes contain explicitly stated exercises, extract those faithfully as exercises from that notes source; do not convert ordinary expository paragraphs into fabricated exercises.
 
 ### Mathematical review
 
@@ -87,7 +87,7 @@ Extraction, mathematical correctness, rights, and profile quality are separate r
 
 Attach the problem pages, answer pages, contextual notes, and corpus-review.schema.json. Then ask:
 
-> You are preparing a source-faithful corpus review for Proof Trainer, an adaptive mathematical proof tutor. Return JSON only conforming exactly to corpus-review.schema.json. Treat exercise pages as the only source of statements, answer pages as the only source of author solutions, and notes/earlier chapters only as mathematical context. Transcribe every requested exercise and subpart faithfully, preserving notation, quantifiers, assumptions, numbering, and diagrams/references. Include page/section/exercise locators. If an author solution is absent or cannot be matched unambiguously, use null and explain the ambiguity; never invent a solution or silently repair OCR.
+> You are preparing a source-faithful corpus review for Proof Trainer, an adaptive mathematical proof tutor. Return JSON only conforming exactly to corpus-review.schema.json, including the reviewRun metadata (model identity/version, review timestamp, and prompt version). Treat problem pages and any explicitly marked exercises in supplied notes as sources of statements; treat answer pages as the only source of author solutions; treat expository notes/earlier chapters as mathematical context. Do not invent exercises from prose. Transcribe every requested exercise and subpart faithfully, preserving notation, quantifiers, assumptions, numbering, and diagrams/references. Include page/section/exercise locators. If an author solution is absent or cannot be matched unambiguously, use null and explain the ambiguity; never invent a solution or silently repair OCR.
 >
 > For every exercise, propose a profile across each separate dimension. Estimate the work a prepared learner must do, not merely the number of words/lines in the solution. Give each estimate its own confidence, rationale, and evidence references. Use null when uncertain. Distinguish concrete from soft prerequisites, and prerequisites from concepts introduced or used only during the solution. Preserve source labels; do not invent canonical graph IDs or prerequisite edges.
 >

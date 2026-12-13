@@ -9,6 +9,7 @@
     "format",
     "version",
     "source",
+    "reviewRun",
     "problems"
   ],
   "properties": {
@@ -33,6 +34,46 @@
       "maxItems": 200,
       "items": {
         "$ref": "#/$defs/problem"
+      }
+    },
+    "reviewRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "modelVersion",
+        "reviewedAt",
+        "promptVersion"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "modelVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "promptVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "runNotes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        }
       }
     }
   },
@@ -184,7 +225,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {},
@@ -206,6 +248,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -553,7 +603,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -580,6 +631,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -590,7 +649,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -617,6 +677,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -627,7 +695,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -656,6 +725,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -666,7 +743,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -695,6 +773,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -705,7 +791,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -734,6 +821,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -744,7 +839,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -772,6 +868,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -782,7 +886,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -813,6 +918,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -823,7 +936,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -861,6 +975,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     },
@@ -871,7 +993,8 @@
         "value",
         "confidence",
         "rationale",
-        "evidenceRefs"
+        "evidenceRefs",
+        "source"
       ],
       "properties": {
         "value": {
@@ -913,6 +1036,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "source": {
+          "enum": [
+            "model_estimate",
+            "human_review",
+            "author_solution",
+            "unknown"
+          ]
         }
       }
     }

@@ -941,6 +941,43 @@ describe('guards', () => {
   });
 });
 
+describe('learner teaching preferences', () => {
+  it('returns defaults, persists validated choices, and leaves mastery evidence unchanged', async () => {
+    const h = setup();
+    const defaults = await h.trainer.getLearnerPreferences();
+    expect(defaults.topicInterests).toEqual(['real analysis', 'algebra']);
+    const before = h.store.getEvidenceLedger();
+    const saved = await h.trainer.saveLearnerPreferences({
+      ...defaults,
+      topicInterests: ['graph theory', 'combinatorics'],
+      topicAvoidances: ['school algebra'],
+      explanationDepth: 'detailed',
+      hintStyle: 'direct_hints',
+      additionalNotes: 'Use concrete examples when introducing abstraction.',
+    });
+    expect(saved.topicInterests).toEqual(['graph theory', 'combinatorics']);
+    expect(await h.trainer.getLearnerPreferences()).toEqual(saved);
+    expect(h.store.getEvidenceLedger()).toEqual(before);
+    await expect(h.trainer.saveLearnerPreferences({ ...saved, explanationDepth: 'magic' } as never))
+      .rejects.toThrow(/explanationDepth/);
+    expect(await h.trainer.getLearnerPreferences()).toEqual(saved);
+  });
+
+  it('passes saved preferences to live tutor calls without changing the evidence model', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('preference-prompt'));
+    const prefs = await h.trainer.getLearnerPreferences();
+    await h.trainer.saveLearnerPreferences({ ...prefs, topicInterests: ['graph theory'] });
+    await h.trainer.today();
+    const attempt = await h.trainer.startAttempt();
+    expect(attempt).not.toBeNull();
+    await h.trainer.sendMessage(attempt!.id, 'What should I notice?');
+    expect(h.calls.at(-1)?.system).toContain('Topic interests (soft preference, not a curriculum order): graph theory');
+    expect(h.calls.at(-1)?.system).toContain('Never infer mastery, weakness, prerequisite knowledge, or capability');
+    expect(h.store.getEvidenceLedger().observations).toHaveLength(0);
+  });
+});
+
 describe('adaptive diagnostic workflow', () => {
   it('requires qualified single-concept material and persists a bounded diagnostic', async () => {
     const h = setup();

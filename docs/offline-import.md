@@ -40,7 +40,7 @@ The app validates the file before showing a preview and validates it again befor
 
 ## Author-solution admission and provenance
 
-A non-empty `solution` string is not enough to enter the qualified core corpus. Older packs remain importable, but without the new metadata their exercises are retained as **unqualified candidates** and are not scheduled for core practice.
+A non-empty `solution` string is not enough to enter the qualified core corpus. Older packs remain importable, but without the new metadata their exercises are retained as **unqualified candidates** and are never mixed into the qualified core queue. They may appear in a separately labelled candidate-only fallback when no qualified-core material is eligible.
 
 For a qualified exercise, include:
 

@@ -182,7 +182,6 @@ export interface NewProblem {
   techniques: string[];
   difficulty: number;
   profile?: ProblemProfile | null;
-  profileVector?: ProblemProfileVector | null;
   format?: ExerciseFormat;
   topics?: string[];
   templateGroup?: string | null;

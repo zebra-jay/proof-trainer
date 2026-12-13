@@ -772,6 +772,7 @@ export class Trainer {
       attemptedToday: new Set(),
       labelFor: (id) => this.techniqueLabel(id),
       learnerEvidence: this.store.getEvidenceLedger(),
+      learnerPreferences: parseLearnerPreferences(this.store.getSetting('learnerPreferences')),
     });
     let queue: QueueItem[] = candidateOnly ? portfolio.queue.map((item) => {
       const problem = this.store.getProblem(item.problemId);

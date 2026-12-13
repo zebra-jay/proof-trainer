@@ -63,6 +63,19 @@ describe('proof architecture scaffold', () => {
     expect(guide.goal).toBe(problem().statement);
   });
 
+  it('adapts the architecture to all supported exercise formats', () => {
+    const formats = [
+      'fluency_drill', 'recall_discrimination', 'example_counterexample', 'method_selection',
+      'proof_fragment', 'proof_diagnosis', 'full_proof', 'transfer',
+    ] as const;
+    for (const format of formats) {
+      const guide = buildProofArchitectureGuide(problem({ format }));
+      expect(guide.formatFocus.length).toBeGreaterThan(40);
+    }
+    expect(buildProofArchitectureGuide(problem({ format: 'transfer' })).formatFocus).toContain('what changed');
+    expect(buildProofArchitectureGuide(problem({ format: 'proof_diagnosis' })).formatFocus).toContain('first invalid');
+  });
+
   it('provides distinct diagnostic guidance for every bottleneck', () => {
     const all = allBottleneckInstructions();
     for (const kind of ['knowledge', 'parsing', 'recognition', 'strategy', 'decomposition', 'execution', 'communication'] as const) {

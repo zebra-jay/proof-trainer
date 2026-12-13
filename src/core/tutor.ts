@@ -1,4 +1,4 @@
-import type { Confidence, ErrorType, HintLevel, ItemMode, Outcome, Problem, SkillState, StepStatus, Trust, Verdict } from '../shared/types';
+import type { Confidence, ErrorType, HintLevel, ItemMode, Outcome, Problem, ProofBottleneck, SkillState, StepStatus, Trust, Verdict } from '../shared/types';
 import { subjectForTechnique, techniqueLabelFor } from '../shared/subjects';
 import { HINT_NAMES } from './session';
 import { allBottleneckInstructions, buildProofArchitectureGuide, renderProofArchitectureGuide } from './proof-architecture';
@@ -6,6 +6,7 @@ import { allBottleneckInstructions, buildProofArchitectureGuide, renderProofArch
 const ERROR_TYPES: ErrorType[] = ['wrong_technique', 'execution_gap', 'forgotten_fact', 'slip'];
 const STEP_STATUSES: StepStatus[] = ['valid', 'unjustified', 'wrong'];
 const CONFIDENCES: Confidence[] = ['high', 'medium', 'low'];
+const BOTTLENECKS: ProofBottleneck[] = ['knowledge', 'parsing', 'recognition', 'strategy', 'decomposition', 'execution', 'communication'];
 
 const HINT_POLICY: Record<HintLevel, string> = {
   0: 'No hint is unlocked. Only ask questions that probe the student\'s plan, definitions and examples. Do not name the technique or any theorem that solves the problem.',
@@ -82,9 +83,9 @@ Split the student's proof into numbered steps. For each step decide:
 Judge the mathematics, not the style. A different valid proof from the reference is fine. Cite the first step that breaks, if any.
 
 Respond with JSON only, no prose and no code fences, in exactly this shape:
-{"steps":[{"n":1,"text":"short paraphrase of the step","status":"valid|unjustified|wrong","load_bearing":true,"note":"why"}],"holds":true,"first_break_step":null,"error_type":null,"confidence":"high|medium|low","summary":"at most two sentences"}
+{"steps":[{"n":1,"text":"short paraphrase of the step","status":"valid|unjustified|wrong","load_bearing":true,"note":"why"}],"holds":true,"first_break_step":null,"error_type":null,"bottleneck":null,"confidence":"high|medium|low","summary":"at most two sentences"}
 
-"holds" is true only if the whole proof is correct. "error_type" is null when it holds, otherwise one of: wrong_technique, execution_gap, forgotten_fact, slip. "confidence" is how sure you are of your own verdict. In the summary, identify the narrowest observed bottleneck (knowledge, parsing, recognition, strategy, decomposition, execution, or communication) and explain the first load-bearing gap. Do not confuse notation/style preferences with mathematical invalidity.`;
+"holds" is true only if the whole proof is correct. "error_type" is null when it holds, otherwise one of: wrong_technique, execution_gap, forgotten_fact, slip. "bottleneck" must be exactly one of knowledge, parsing, recognition, strategy, decomposition, execution, communication, or null. Choose the narrowest category supported by the first load-bearing gap; use null when the proof holds or the available work does not support a specific diagnosis. "confidence" is how sure you are of your own verdict. In the summary, briefly explain the first load-bearing gap. Do not confuse notation/style preferences with mathematical invalidity.`;
 
 export function buildJudgeUser(problem: Problem, studentSolution: string): string {
   return [
@@ -151,9 +152,10 @@ export function parseVerdict(text: string): ParsedVerdict {
   const errorType = ERROR_TYPES.includes(obj.error_type) ? (obj.error_type as ErrorType) : null;
   const confidence = CONFIDENCES.includes(obj.confidence) ? (obj.confidence as Confidence) : 'low';
   const firstBreak = typeof obj.first_break_step === 'number' ? obj.first_break_step : null;
+  const bottleneck = !obj.holds && BOTTLENECKS.includes(obj.bottleneck) ? obj.bottleneck as ProofBottleneck : null;
   return {
     ok: true,
-    verdict: { steps, holds: obj.holds, firstBreakStep: firstBreak, errorType, confidence, summary: String(obj.summary ?? '') },
+    verdict: { steps, holds: obj.holds, firstBreakStep: firstBreak, errorType, bottleneck, confidence, summary: String(obj.summary ?? '') },
   };
 }
 

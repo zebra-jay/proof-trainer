@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { mkdirSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -135,7 +136,6 @@ export function createWebServer(options: WebServerOptions): Server {
       });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch {
-      // Client-side routes fall back to the renderer entry point.
       try {
         const index = await readFile(path.join(rendererRoot, 'index.html'));
         res.writeHead(200, { 'content-type': MIME_TYPES['.html'], 'content-length': index.length, 'cache-control': 'no-cache' });
@@ -150,6 +150,7 @@ export function createWebServer(options: WebServerOptions): Server {
 /** Start a single-user web host on loopback; the Electron application remains an independent entry point. */
 export function startWebServer(port = Number(process.env.PORT ?? 4179)): Server {
   const dataDir = path.join(os.homedir(), '.proof-trainer');
+  mkdirSync(dataDir, { recursive: true });
   const store = new Store(openDb(path.join(dataDir, 'proof-trainer.db')));
   const hasApiKey = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
   const llm = claudeClient(() => ({

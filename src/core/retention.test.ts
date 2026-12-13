@@ -271,11 +271,12 @@ describe('evidence construction and downgrades', () => {
     const fake = buildAssessmentEvidence(l, pool, out({ id: 'f1', occurredAt: D(1, 2) }));
     l = recordEvidence(l, fake.evidence);
     expect(summarizeCapability(l, 'cosets', 'execution').status).toBe('demonstrated');
-    const ret = buildAssessmentEvidence(l, pool, out({ id: 'r1', occurredAt: D(9), task: task('c7', ['cosets'], 'T-D') }));
+    const retainedTask = task('c7', ['cosets'], 'T-D');
+    const ret = buildAssessmentEvidence(l, [...pool, retainedTask], out({ id: 'r1', occurredAt: D(9), task: retainedTask }));
     l = recordEvidence(l, ret.evidence);
     expect(summarizeCapability(l, 'cosets', 'execution').status).toBe('demonstrated'); // retention alone is not enough
     const fresh = task('c10', ['cosets'], 'T-E');
-    const tr = buildAssessmentEvidence(l, [...pool, fresh], out({ id: 't1', intended: 'transfer', occurredAt: D(10), task: fresh }));
+    const tr = buildAssessmentEvidence(l, [...pool, retainedTask, fresh], out({ id: 't1', intended: 'transfer', occurredAt: D(10), task: fresh }));
     l = recordEvidence(l, tr.evidence);
     expect(summarizeCapability(l, 'cosets', 'execution').status).toBe('durable');
   });

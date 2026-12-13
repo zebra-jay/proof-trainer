@@ -8,6 +8,11 @@ import type { ProblemState, StoredCard } from '../core/scheduler';
 import { subjectForTechnique, type SubjectDefinition } from '../shared/subjects';
 import { MAX_ACTIVE_SLICES, type MaterialSlice, type SliceStatus } from '../core/materials';
 import { canonicalStatementKey, inferExerciseFormat, problemSources } from '../core/pool';
+import { SEED_NODES } from '../core/graph';
+import {
+  assertValidProblemProfileVector,
+  type LegacyProfileProjection,
+} from '../core/profile-vector';
 import {
   recordEvidence,
   type EvidenceLedger,
@@ -46,6 +51,12 @@ CREATE TABLE IF NOT EXISTS learner_evidence (
 );
 CREATE INDEX IF NOT EXISTS idx_learner_evidence_capability
   ON learner_evidence(node_id, dimension, occurred_at);
+CREATE TABLE IF NOT EXISTS problem_profile_vectors (
+  problem_id TEXT PRIMARY KEY,
+  vector_json TEXT NOT NULL,
+  legacy_difficulty REAL NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (date TEXT PRIMARY KEY, queue TEXT NOT NULL, switched INTEGER NOT NULL DEFAULT 0, mix_json TEXT);
 CREATE TABLE IF NOT EXISTS attempts (
   id TEXT PRIMARY KEY, problem_id TEXT NOT NULL, review_of TEXT, kind TEXT NOT NULL, mode TEXT NOT NULL,
@@ -258,6 +269,59 @@ export class Store {
     const r = this.db.prepare('SELECT * FROM problems WHERE id = ?').get(id);
     return r ? this.toProblem(r) : null;
   }
+
+  /** Load the separately persisted multidimensional profile for one problem. */
+  getProblemProfileVector(problemId: string): LegacyProfileProjection | null {
+    const row = this.db.prepare('SELECT vector_json, legacy_difficulty FROM problem_profile_vectors WHERE problem_id = ?')
+      .get(problemId) as { vector_json: string; legacy_difficulty: number } | undefined;
+    if (!row) return null;
+    const projection = {
+      vector: JSON.parse(row.vector_json) as LegacyProfileProjection['vector'],
+      legacyDifficulty: row.legacy_difficulty,
+    };
+    assertValidProblemProfileVector(projection.vector, new Set(SEED_NODES.map((node) => node.id)));
+    if (!Number.isFinite(projection.legacyDifficulty) || projection.legacyDifficulty < 0 || projection.legacyDifficulty > 100) {
+      throw new Error(`Invalid legacy difficulty for problem ${problemId}.`);
+    }
+    return projection;
+  }
+
+  /** List stored vectors without materializing or mutating legacy Problem.profile values. */
+  listProblemProfileVectors(): Map<string, LegacyProfileProjection> {
+    const rows = this.db.prepare('SELECT problem_id, vector_json, legacy_difficulty FROM problem_profile_vectors ORDER BY problem_id')
+      .all() as Array<{ problem_id: string; vector_json: string; legacy_difficulty: number }>;
+    const result = new Map<string, LegacyProfileProjection>();
+    const canonicalNodeIds = new Set(SEED_NODES.map((node) => node.id));
+    for (const row of rows) {
+      const projection = {
+        vector: JSON.parse(row.vector_json) as LegacyProfileProjection['vector'],
+        legacyDifficulty: row.legacy_difficulty,
+      };
+      assertValidProblemProfileVector(projection.vector, canonicalNodeIds);
+      if (!Number.isFinite(projection.legacyDifficulty) || projection.legacyDifficulty < 0 || projection.legacyDifficulty > 100) {
+        throw new Error(`Invalid legacy difficulty for problem ${row.problem_id}.`);
+      }
+      result.set(row.problem_id, projection);
+    }
+    return result;
+  }
+
+  /** Upsert a reviewed/estimated vector while retaining the legacy scalar separately. */
+  putProblemProfileVector(problemId: string, projection: LegacyProfileProjection): void {
+    if (!this.getProblem(problemId)) throw new Error(`Unknown problem ID: ${problemId}`);
+    assertValidProblemProfileVector(projection.vector, new Set(SEED_NODES.map((node) => node.id)));
+    if (!Number.isFinite(projection.legacyDifficulty) || projection.legacyDifficulty < 0 || projection.legacyDifficulty > 100) {
+      throw new Error('Legacy difficulty must be a finite value between 0 and 100.');
+    }
+    this.db.prepare(`INSERT INTO problem_profile_vectors(problem_id, vector_json, legacy_difficulty, updated_at)
+      VALUES(?,?,?,?) ON CONFLICT(problem_id) DO UPDATE SET
+      vector_json = excluded.vector_json,
+      legacy_difficulty = excluded.legacy_difficulty,
+      updated_at = excluded.updated_at`)
+      .run(problemId, JSON.stringify(projection.vector), projection.legacyDifficulty, new Date().toISOString());
+  }
+
+
   allProblems(): Problem[] {
     return this.db.prepare('SELECT * FROM problems ORDER BY created_at, rowid').all().map((r) => this.toProblem(r));
   }
@@ -266,6 +330,7 @@ export class Store {
       this.db.prepare('DELETE FROM messages WHERE attempt_id IN (SELECT id FROM attempts WHERE problem_id = ?)').run(problemId);
       this.db.prepare('DELETE FROM attempts WHERE problem_id = ?').run(problemId);
       this.db.prepare('DELETE FROM problem_state WHERE problem_id = ?').run(problemId);
+      this.db.prepare('DELETE FROM problem_profile_vectors WHERE problem_id = ?').run(problemId);
       const sliceId = (this.db.prepare('SELECT slice_id FROM problems WHERE id = ?').get(problemId) as { slice_id: string | null } | undefined)?.slice_id;
       this.db.prepare('DELETE FROM problems WHERE id = ?').run(problemId);
       if (sliceId) this.deleteEmptySlice(sliceId);

@@ -131,8 +131,11 @@ describe('persistent learner evidence from real attempts', () => {
         confidence: 'high', rationale: 'Custom vocabulary not in the reviewed graph.',
       },
     }));
-    const { a } = await solve(h);
-    await h.trainer.finishAttempt(a.id, null, false);
+    const attempt = (await h.trainer.startAttempt())!;
+    await h.trainer.submitPlan(attempt.id, subject.techniques[0].id, 'Use the definition of an open set.');
+    h.clock.advance(5);
+    await h.trainer.submitSolution(attempt.id, 'A complete proof.', 'hit');
+    await h.trainer.finishAttempt(attempt.id, null, false);
     expect(h.store.getLearnerEvidenceLedger().observations).toHaveLength(0);
   });
 

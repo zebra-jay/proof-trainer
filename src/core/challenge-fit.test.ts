@@ -12,7 +12,7 @@ function problem(vector = emptyProblemProfileVector()): Problem {
     number: '1',
     statement: 'Prove that the intersection of two subgroups is a subgroup.',
     solution: 'By the subgroup criterion.',
-    trust: 'verified',
+    trust: 'book',
     techniques: ['subgroup_test'],
     difficulty: 4,
     createdAt: '2026-12-01T00:00:00Z',

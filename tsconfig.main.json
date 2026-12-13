@@ -1,7 +1,9 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022"],
+    "lib": [
+      "ES2022"
+    ],
     "module": "preserve",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
@@ -9,8 +11,17 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/main", "src/core", "src/shared"],
-  "exclude": ["src/**/*.test.ts"]
+  "include": [
+    "src/main",
+    "src/core",
+    "src/shared",
+    "src/web"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
 }

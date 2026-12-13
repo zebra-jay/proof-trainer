@@ -104,91 +104,90 @@ A correct answer after substantial hints is not equivalent to an independent col
 
 ## 3. Current implementation snapshot
 
-The following reflects repository work visible in the GitHub state checked on 2026-12-13. **Re-check every item before relying on it.** A merged PR does not by itself prove that the complete end-to-end user workflow has been validated.
+**Verified against `main` at commit `e45f9250bb64064b014cb95f00926f00b87a0c9b` on 2026-12-13.** Re-check the live repository before relying on this snapshot.
 
-### Implemented or merged work
+### Implemented or merged
 
-| Area | Known state |
+| Area | Current state |
 |---|---|
-| Offline-first practice foundation | Implemented; see PR #9 |
-| JSON problem-pack import | Implemented; v1 format, documented limits in PR #9 |
-| Deterministic offline hints | Implemented; concept, first-step, and outline levels |
-| Offline self-grading and FSRS review scheduling | Implemented |
-| Learner/problem profile metadata | Implemented; difficulty estimate, steps/length, argument types, theorems, skills, prerequisites, confidence |
-| Subject-aware curricula | Implemented; abstract algebra, linear algebra, real analysis, game theory, discrete mathematics |
-| User-defined subjects and techniques | Implemented |
-| Three-active-slice material lifecycle | Wired into persistence, imports, scheduling, and UI |
-| Cross-book exercise pool and varied-format scheduler | PR #13 merged |
-| Cross-book exact/near-duplicate handling and source provenance | Included in PR #13 |
-| Queue selection explanations and session mix summary | Included in PR #13 |
-| Product direction and implementation roadmap | Documented in issue #10 |
+| Offline-first desktop practice foundation | Implemented; see PR #9 |
+| JSON problem-pack import | Implemented as v1; see `docs/offline-import.md` and `docs/problem-import.schema.json` |
+| PDF exercise extraction | Implemented with optional API-backed extraction; see `src/main/pdfimport.ts` |
+| Offline hint ladder and self-grading | Implemented; see `src/core/session.ts`, `src/core/tutor.ts` |
+| FSRS review scheduling and technique-level learner state | Implemented; see `src/core/scheduler.ts` and `src/main/db.ts` |
+| Problem profiles | Implemented with estimated difficulty, solution length/steps, argument types, theorems, skills, prerequisites, confidence, and rationale |
+| Cross-book pool, duplicate handling, varied exercise formats, selection reasons | Implemented in PR #13 |
+| Canonical concept graph | Graph primitives, aliases, DAG validation, prerequisite queries, and frontier helpers merged in PR #14 |
+| External topic discovery taxonomy | Math Problems Vault reference (12 categories / 162 subtopics) merged in PR #17; discovery/coverage reference only |
+| Pedagogical specification | `docs/PEDAGOGICAL_SPEC.md`, merged in PR #18 |
+| Learner teaching-preference profile | `docs/LEARNER_PROFILE.md`, merged in PR #18; preferences only, not mastery evidence |
+| Multi-agent coordination | This file and issue #15 |
 
-Relevant PRs:
-- [PR #9 — Offline-first app, JSON import, updates](https://github.com/zebra-jay/proof-trainer/pull/9)
-- [PR #13 — Cross-topic varied practice sessions](https://github.com/zebra-jay/proof-trainer/pull/13)
-- [Issue #10 — Product direction](https://github.com/zebra-jay/proof-trainer/issues/10)
-- [Issue #12 — Varied practice requirements](https://github.com/zebra-jay/proof-trainer/issues/12)
+### Important gaps: do not mistake specifications or primitives for finished product behavior
 
-### In progress at the recorded snapshot
+- The canonical graph in `src/core/graph.ts` is **not yet the scheduler's source of prerequisite truth**. The current scheduler still derives concept readiness from profile/free-text metadata in `src/core/pool.ts`.
+- Persistent learner evidence is still largely technique-level (`SkillState`); there is no complete, durable per-concept/per-skill evidence model with independent dimensions such as recall, theorem recognition, proof execution, transfer, retention, independence, and calibration.
+- Problem profiles are estimates, not calibrated against outcomes, and do not yet express the full multidimensional problem model in the pedagogical specification.
+- Current problem/import types permit `solution: null`. They do not yet enforce the new qualified-core rule that every admitted exercise has an **author-provided** solution with source/location and permission/licensing provenance. Existing `trust` values are not a substitute for that provenance.
+- The current import workflow does not yet provide a complete reviewable, resumable multi-source corpus pipeline with author-solution verification, uncertainty review, and coverage reporting.
+- There is no reliable diagnostic placement process that identifies an uneven starting point from evidence.
+- The current tutor/hint workflow is not yet the complete problem → bottleneck diagnosis → reusable tool → proof architecture → independent reconstruction → distinct transfer loop.
+- Delayed cold retrieval, explicit near/far transfer assessment, and mastery updates from those outcomes are incomplete.
+- The pedagogical and learner-profile documents specify intended behavior; they do not prove the runtime implements it.
 
-**PR #14 — Add canonical prerequisite knowledge graph**  
-[Open PR #14](https://github.com/zebra-jay/proof-trainer/pull/14)
+### Key files for discovery
 
-The PR description reports:
-- Canonical concept IDs and aliases.
-- DAG validation, including cycle, unknown-ID, and ambiguous-alias checks.
-- Transitive prerequisites and topological ordering.
-- Missing-prerequisite queries.
-- Learning-frontier calculation and blocking prerequisite roots.
-- A seed introductory-algebra graph.
-- 123 tests passing and clean type-checking at the time described by the PR.
-
-**Important:** PR #14 explicitly says the graph is not yet wired into the scheduler. The existing prerequisite gate still uses free-text concept keys. Per-concept mastery is also not yet implemented. Verify the current PR state and CI before taking action; do not duplicate its work.
-
-### Known product gaps at the recorded snapshot
-
-These are roadmap gaps, not claims that no partial implementation exists. Inspect code and tests before deciding scope.
-
-- Wire canonical prerequisite resolution into exercise eligibility and scheduling.
-- Track learner mastery per canonical concept/skill/theorem.
-- Calibrate problem difficulty and learner estimates against observed outcomes.
-- Build a diagnostic placement process.
-- Implement proof fading: worked example → partial proof → missing steps → independent proof → transfer.
-- Deliver short, targeted just-in-time theory tied to a concrete obstacle.
-- Add delayed cold retrieval, mixed cumulative checks, and transfer assessments.
-- Improve large-corpus ingestion, resumability, coverage reporting, and profile review.
-- Validate imports and learning workflows against real textbook PDFs and a realistic database.
-- Measure whether the scheduler actually produces broad, useful, non-repetitive practice.
-- Verify packaged builds/installers and update behavior on supported platforms.
+- Domain types: `src/shared/types.ts`
+- Canonical graph: `src/core/graph.ts`
+- Pool and current prerequisite inference: `src/core/pool.ts`
+- Scheduler: `src/core/scheduler.ts`
+- Profile parsing: `src/core/profile.ts`
+- Problem-pack validation: `src/core/problem-file.ts`
+- PDF extraction: `src/main/pdfimport.ts`
+- Persistence and migrations: `src/main/db.ts`
+- Tutor and hints: `src/core/tutor.ts`, `src/core/session.ts`
+- Pedagogy: `docs/PEDAGOGICAL_SPEC.md`
+- Teaching preferences: `docs/LEARNER_PROFILE.md`
+- Product implementation spec: `SPEC.md`
 
 ---
 
-## 4. Roadmap and task boundaries
+## 4. Open implementation workstreams
 
-These are suggested workstreams. They are **not automatically claimed**. Before starting any work, follow the coordination protocol in section 5 and check whether another agent owns the task.
+The following workstreams are newly numbered. Historical PT-01–PT-11 references in issue #15 and earlier PRs remain historical; do not reuse their IDs. These are candidate tasks, **not claims**. Agents must inspect the live code and registry, then claim exactly one bounded scope before implementation.
 
-| Task ID | Workstream | Definition of done |
+| Task ID | Workstream | Initial boundary and definition of done |
 |---|---|---|
-| PT-01 | Finish prerequisite graph integration | Resolve exercise prerequisites to canonical nodes; use graph readiness in scheduler; handle unknown/uncertain metadata safely; tests cover cycles, aliases, missing nodes, and no-deadlock behavior. Coordinate with PR #14 owner first. |
-| PT-02 | Atomic-skill learner model | Persist mastery evidence per canonical node and relevant dimensions; distinguish cold/assisted/independent outcomes; migrations preserve existing progress; tests cover updates and decay/retention policy. |
-| PT-03 | Evidence-based calibration | Update difficulty/skill estimates from attempts, hints, errors, and delayed outcomes; do not treat one attempt as conclusive; provide tests and inspectable rationale. |
-| PT-04 | Diagnostic placement | Assess a learner without assuming textbook order; identify known/unknown areas and a reachable starting frontier; avoid over-testing and unsupported mastery claims. |
-| PT-05 | Proof-fading workflow | Support worked proof, partially completed proof, missing-step completion, independent construction, and transfer; progression depends on evidence, not merely exposure. |
-| PT-06 | Just-in-time theory and hints | Tie assistance to the learner's actual blockage and relevant prerequisite; keep explanations concise and return to active problem-solving; preserve honest offline/online capability boundaries. |
-| PT-07 | Cold tests and transfer | Add delayed recall, mixed-topic cumulative checks, and distinct near/far transfer exercises; report evidence by skill. |
-| PT-08 | Corpus ingestion at scale | Support large/resumable multi-source ingestion; preserve provenance; deduplicate; expose coverage, uncertain profiles, and correction workflows. |
-| PT-09 | Pedagogical evaluation | Create representative learner/corpus fixtures and measurable acceptance tests for breadth, readiness, variety, transfer, and mastery validity. |
-| PT-10 | End-to-end release validation | Test realistic imports and complete learning sessions in packaged builds on supported platforms; verify updates and document reproducible results. |
+| PT-12 | Canonical graph → scheduler integration | Wire `src/core/graph.ts` into prerequisite eligibility and queue selection. Resolve known metadata to canonical IDs, distinguish hard prerequisites from soft familiarity, fail safely on unknown/ambiguous metadata, and explain gating. Keep scope to graph/pool/scheduler and focused tests; coordinate before changing shared domain types or persistence. |
+| PT-13 | Author-solution provenance and qualified-corpus admission | Design and implement explicit author-solution provenance (source identity, edition/version, page/section/exercise, location, permission/licensing status, and independent verification status). Enforce the qualified-core admission gate while retaining a clearly separate unqualified candidate path. Preserve legacy data through a deliberate migration; update JSON/PDF import validation, preview, docs, and tests. Coordinate shared-type/database edits before parallelizing. |
+| PT-14 | Atomic-skill learner evidence model | Design a testable model for evidence by canonical knowledge node and capability dimension. Distinguish exposure, assisted, independent, retained, and transfer evidence; preserve confidence and provenance; do not infer mastery from one attempt. Start with a pure core module and tests; do not edit scheduler, shared types, or database until an interface handoff is agreed. |
+| PT-15 | Diagnostic placement | Build a bounded diagnostic strategy that samples only useful evidence, identifies strengths/gaps across topics and proof capabilities, and returns a reachable starting frontier. Depends on agreed graph and learner-evidence interfaces; do not duplicate PT-12/PT-14. |
+| PT-16 | Proof-architecture tutoring loop | Improve the attempt/diagnosis/tool/proof-architecture/reconstruction/transfer flow. Explain why intermediate claims help and distinguish supplied reference material from AI-generated assistance. Coordinate with learner evidence interfaces; avoid broad UI redesign. |
+| PT-17 | Corpus ingestion, review, and coverage | Build resumable multi-source ingestion, uncertainty/review workflow, deduplication integration, and coverage reporting. Enforce PT-13's admission/provenance contract; do not create a competing schema. |
+| PT-18 | Retention, cold retrieval, and transfer assessment | Add delayed cold checks and distinct near/far transfer evidence, then expose skill-level results. Depends on the learner evidence model; coordinate its interface first. |
+| PT-19 | Pedagogical evaluation fixtures | Create representative learner/corpus fixtures and measurable tests for readiness, breadth, variety, transfer, hint dependence, and valid mastery claims. May proceed independently if it does not change runtime behavior. |
+| PT-20 | End-to-end release validation | Exercise realistic imports and full learning sessions, then validate packaged builds, update flow, and supported platforms. Report exact commands and environments. |
 
-### Priority guidance
+### Recommended parallel start
 
-1. **Coordinate with the current PR #14 owner and finish PT-01.** Do not start a competing graph/scheduler implementation.
-2. Build PT-02, because prerequisite-aware scheduling without a learner model cannot know what the learner has mastered.
-3. Build PT-05/PT-06/PT-07 as a coherent evidence-based tutoring loop.
-4. Improve PT-08/PT-09 so the system can use large, varied corpora and prove that its pedagogy works.
-5. Complete PT-03/PT-04/PT-10 alongside the relevant work rather than treating estimates or packaging as validated prematurely.
+Three agents can start independently if their file boundaries are respected:
 
-A task may be split into smaller independently testable subtasks, but each subtask must have its own explicit ownership claim.
+1. **PT-12 — Graph/scheduler integration:** `graph.ts`, `pool.ts`, `scheduler.ts`, and focused core tests. Do not edit shared types or database.
+2. **PT-13 — Author-solution admission/provenance:** own the schema/import/persistence boundary (`shared/types.ts`, `problem-file.ts`, importers, `db.ts`, and related tests). This agent must publish the proposed data contract early so other agents do not invent competing fields.
+3. **PT-14 — Learner evidence model:** new pure module and tests only. Publish a proposed interface; do not touch scheduler, shared types, database, or renderer while PT-12/PT-13 are active.
+
+PT-15 and later dependent work should wait for the relevant interface handoffs. If you want more than three agents immediately, assign PT-19 (test fixtures/evaluation design) as a documentation/test-only task with no production-code overlap.
+
+### Priority and dependency guidance
+
+- PT-12, PT-13, and PT-14 are the first parallel tranche.
+- PT-15 depends on PT-12 and PT-14 interfaces.
+- PT-16 and PT-18 depend on learner-evidence and corpus contracts.
+- PT-17 depends on PT-13's admission/provenance contract.
+- PT-19 can run in parallel if it remains isolated from production modules.
+- PT-20 should validate integrated behavior after the relevant implementation PRs land.
+
+A task may be split into smaller independently testable subtasks, but each subtask must have its own explicit ownership claim. No two agents may modify the same files or behavior without an explicit coordinated split recorded in issue #15.
 
 ---
 
@@ -362,12 +361,13 @@ A meaningful end-to-end test should demonstrate that:
 
 If you are an LLM or coding agent newly assigned to Proof Trainer:
 
-1. Do not start by rewriting architecture or creating a competing implementation.
-2. Read the current code and the live GitHub state.
-3. Read issue #15 and identify who owns what.
-4. If PR #14 is still open, inspect its latest diff, CI, and owner/claim before touching prerequisite graph integration.
-5. Claim exactly one bounded task using the protocol above.
-6. Implement, test, open a PR, and maintain the registry.
-7. Leave a precise handoff so the next agent can continue without repeating discovery.
+1. Read this entire `AGENTS.md`, `docs/PEDAGOGICAL_SPEC.md`, and `docs/LEARNER_PROFILE.md`.
+2. Read issue #10 for product direction and issue #12 for varied-practice constraints.
+3. Inspect the live default branch, open PRs, CI, and the latest comments on issue #15.
+4. Check the proposed task's dependencies and exact file ownership in section 4. Do not assume the snapshot is current.
+5. Claim exactly one bounded task using the protocol above; the claim is valid only after it is posted to issue #15.
+6. Respect the parallel-start boundaries. In particular, do not edit shared types or persistence as part of PT-12/PT-14 while PT-13 owns that boundary.
+7. Implement, test, open a PR, and maintain the registry with an accurate handoff.
+8. Never treat a design document, taxonomy entry, model-generated profile, or unverified solution as ground truth.
 
 **The goal is not to maximize commits or features. The goal is to build a reliable, evidence-based proof tutor that teaches through a large and varied body of problems.**

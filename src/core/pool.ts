@@ -269,7 +269,7 @@ export function buildLearnerConceptMastery(
 export interface PrerequisiteStatus {
   /** Canonical hard prerequisites taught elsewhere in the corpus but not yet demonstrated. */
   unmet: string[];
-  /** Free-text labels that do not resolve to a canonical concept. Never used as hard gates. */
+  /** Canonical node IDs referenced by vector metadata but absent from the active graph. Never hard gates. */
   unresolved: string[];
   /** Known canonical hard prerequisites with no other exercise in this corpus to teach them. */
   unavailable: string[];
@@ -282,11 +282,11 @@ export interface PrerequisiteStatus {
 /**
  * Resolve hard prerequisites against the canonical graph.
  *
- * A problem's graph concepts inherit their direct graph prerequisites. Explicit
- * profile.prerequisites are also hard requirements when they resolve to a graph
- * node. Profile-vector concrete prerequisites are gated only when both estimate
- * and edge confidence are >= 0.8 and the source is author_solution or human_review.
- * Soft prerequisites and model/legacy estimates never hard-block. Skills,
+ * A problem's graph concepts inherit their direct graph prerequisites.
+ * Profile-vector concrete prerequisites are gated only when both estimate and
+ * edge confidence are >= 0.8 and the source is author_solution or human_review.
+ * Soft prerequisites and model/legacy estimates never hard-block. Legacy
+ * profile.prerequisites are unclassified free text, not hard gates. Skills,
  * theorems, and topics describe what an exercise uses or develops; they are not
  * themselves prerequisite declarations.
  *
@@ -324,28 +324,36 @@ export function prerequisiteStatus(
   const concrete = problem.profileVector?.concretePrerequisites;
   const trustedSources = new Set(['author_solution', 'human_review']);
   const hardPrerequisiteConfidence = 0.8;
-  if (
-    concrete?.value &&
-    concrete.confidence !== null &&
-    concrete.confidence >= hardPrerequisiteConfidence &&
-    trustedSources.has(concrete.source)
-  ) {
+  if (concrete?.value) {
     for (const requirement of concrete.value) {
-      if (requirement.confidence >= hardPrerequisiteConfidence && graph.nodes.has(requirement.nodeId)) {
+      if (!graph.nodes.has(requirement.nodeId)) {
+        unresolved.add(requirement.nodeId);
+        continue;
+      }
+      if (
+        concrete.confidence !== null &&
+        concrete.confidence >= hardPrerequisiteConfidence &&
+        trustedSources.has(concrete.source) &&
+        requirement.confidence >= hardPrerequisiteConfidence
+      ) {
         required.add(requirement.nodeId);
       }
     }
   }
 
   const softEstimate = problem.profileVector?.softPrerequisites;
-  if (
-    softEstimate?.value &&
-    softEstimate.confidence !== null &&
-    softEstimate.confidence >= 0.5 &&
-    trustedSources.has(softEstimate.source)
-  ) {
+  if (softEstimate?.value) {
     for (const requirement of softEstimate.value) {
-      if (requirement.confidence < 0.5 || !graph.nodes.has(requirement.nodeId)) continue;
+      if (!graph.nodes.has(requirement.nodeId)) {
+        unresolved.add(requirement.nodeId);
+        continue;
+      }
+      if (
+        requirement.confidence < 0.5 ||
+        softEstimate.confidence === null ||
+        softEstimate.confidence < 0.5 ||
+        !trustedSources.has(softEstimate.source)
+      ) continue;
       const providers = corpusIndex.get(requirement.nodeId);
       const hasOtherProvider = !!providers && [...providers].some((providerId) => providerId !== problem.id);
       if (hasOtherProvider && !mastery.get(requirement.nodeId)?.demonstrated) soft.add(requirement.nodeId);

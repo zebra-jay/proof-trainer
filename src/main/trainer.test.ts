@@ -9,11 +9,16 @@ import { openDb, Store } from './db';
 import type { LlmFn, LlmRequest } from './llm';
 import { Trainer } from './trainer';
 
-const judgeJson = (holds: boolean, errorType: string | null = null, confidence = 'high') =>
-  JSON.stringify({
-    steps: [{ n: 1, text: 'step', status: holds ? 'valid' : 'wrong', load_bearing: true, note: 'n' }],
-    holds, first_break_step: holds ? null : 1, error_type: holds ? null : errorType, confidence, summary: 'ok',
-  });
+const judgeJson = (
+  holds: boolean,
+  errorType: string | null = null,
+  confidence = 'high',
+  bottleneck: string | null = null,
+) => JSON.stringify({
+  steps: [{ n: 1, text: 'step', status: holds ? 'valid' : 'wrong', load_bearing: true, note: 'n' }],
+  holds, first_break_step: holds ? null : 1, error_type: holds ? null : errorType,
+  bottleneck, confidence, summary: 'ok',
+});
 
 function setup(opts: { hasKey?: boolean; judge?: () => string } = {}) {
   const store = new Store(openDb(':memory:'));
@@ -59,6 +64,39 @@ async function solve(h: ReturnType<typeof setup>, selfGrade: 'hit' | 'partial' |
   return { a, judged };
 }
 
+
+describe('structured bottleneck evidence integration', () => {
+  it('records a failed proof against the judge-selected strategy dimension', async () => {
+    const h = setup({ judge: () => judgeJson(false, 'wrong_technique', 'high', 'strategy') });
+    await h.trainer.addProblem(np('bottleneck-strategy'));
+    const { a, judged } = await solve(h, 'miss');
+    expect(judged.verdict?.bottleneck).toBe('strategy');
+    await h.trainer.finishAttempt(a.id, null, false);
+    expect(h.store.getEvidenceLedger().observations).toMatchObject([
+      { nodeId: 'subgroups', dimension: 'strategy', kind: 'independent', outcome: 'failure' },
+    ]);
+  });
+
+  it('does not guess a capability dimension when a failed verdict has no structured bottleneck', async () => {
+    const h = setup({ judge: () => judgeJson(false, 'execution_gap') });
+    await h.trainer.addProblem(np('bottleneck-unknown'));
+    const { a, judged } = await solve(h, 'miss');
+    expect(judged.verdict?.bottleneck).toBeNull();
+    await h.trainer.finishAttempt(a.id, null, false);
+    expect(h.store.getEvidenceLedger().observations).toHaveLength(0);
+  });
+
+  it('treats a successful proof as execution evidence even if the response includes a bottleneck field', async () => {
+    const h = setup({ judge: () => judgeJson(true, null, 'high', 'strategy') });
+    await h.trainer.addProblem(np('bottleneck-success'));
+    const { a, judged } = await solve(h, 'hit');
+    expect(judged.verdict?.bottleneck).toBeNull();
+    await h.trainer.finishAttempt(a.id, null, false);
+    expect(h.store.getEvidenceLedger().observations).toMatchObject([
+      { nodeId: 'subgroups', dimension: 'execution', kind: 'independent', outcome: 'success' },
+    ]);
+  });
+});
 
 describe('evidence-based capability progress', () => {
   it('exposes only observed atomic capabilities with independent and retention status', async () => {

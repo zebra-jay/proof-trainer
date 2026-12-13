@@ -9,7 +9,7 @@ export function SettingsView({ settings, onSaved }: { settings: Settings | null;
   const [cap, setCap] = useState(15);
   const [msg, setMsg] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<LearnerPreferences>(DEFAULT_LEARNER_PREFERENCES);
-  const [interestsText, setInterestsText] = useState(DEFAULT_LEARNER_PREFERENCES.topicInterests.join('\\n'));
+  const [interestsText, setInterestsText] = useState(DEFAULT_LEARNER_PREFERENCES.topicInterests.join('\n'));
   const [avoidancesText, setAvoidancesText] = useState('');
   const [preferenceMsg, setPreferenceMsg] = useState<string | null>(null);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
@@ -49,7 +49,7 @@ export function SettingsView({ settings, onSaved }: { settings: Settings | null;
     try {
       const saved = await window.api.saveLearnerPreferences({
         ...preferences,
-        topicInterests: interestsText.split('\\n'),
+        topicInterests: interestsText.split('\n'),
         topicAvoidances: avoidancesText.split('\\n'),
       });
       setPreferences(saved);

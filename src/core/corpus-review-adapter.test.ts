@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import {
+  parseAndProjectCorpusReviewDocument,
+  projectCorpusReviewDocument,
+  type CorpusReviewDocument,
+  type ReviewEstimate,
+} from './corpus-review-adapter';
+
+function estimate<T>(value: T | null, source: ReviewEstimate<T>['source'] = value === null ? 'unknown' : 'model_estimate'): ReviewEstimate<T> {
+  return {
+    value,
+    confidence: value === null ? null : 0.82,
+    rationale: value === null ? 'Not established by the source.' : 'Estimate based on the located exercise and solution.',
+    evidenceRefs: value === null ? [] : ['PDF p. 42, Exercise 3'],
+    source,
+  };
+}
+
+function document(): CorpusReviewDocument {
+  return {
+    format: 'proof-trainer-corpus-review',
+    version: 1,
+    source: {
+      sourceId: 'artin-2e',
+      kind: 'textbook',
+      author: 'Michael Artin',
+      title: 'Algebra',
+      editionOrVersion: '2nd edition',
+      publisher: 'Pearson',
+      publicationYear: '2011',
+      sourceReference: 'Chapter 2, exercise set',
+      rightsStatus: 'user_owned',
+      extractionMethod: 'text_layer',
+    },
+    contextSources: [{
+      sourceId: 'artin-2e',
+      kind: 'earlier_section',
+      locator: '§2.3',
+      purpose: 'Definitions used in the exercise.',
+    }],
+    reviewRun: {
+      model: 'review-model',
+      modelVersion: '1',
+      reviewedAt: '2026-12-13T12:00:00Z',
+      promptVersion: 'corpus-review-v1',
+    },
+    problems: [{
+      problemId: 'artin-2e-ch2-e3',
+      number: 'E3',
+      subpart: null,
+      statement: 'Prove that the intersection of two subgroups is a subgroup.',
+      statementLocator: 'PDF p. 42, Chapter 2 Exercises, E3',
+      solution: 'Apply the subgroup criterion to the intersection.',
+      solutionLocator: 'PDF p. 42, author solution',
+      extractionNotes: ['Statement transcribed from the page image and text layer checked.'],
+      profile: {
+        format: estimate('full_proof'),
+        overallDifficulty: estimate(85),
+        argumentCount: estimate(4),
+        reasoningDepth: estimate(62),
+        concretePrerequisites: [{
+          label: 'subgroup definition',
+          rationale: 'Used directly in closure and inverse checks.',
+          confidence: 0.9,
+          evidenceRefs: ['PDF p. 42'],
+        }],
+        softPrerequisites: [{
+          label: 'set intersection',
+          rationale: 'Useful background, not a hard prerequisite edge.',
+          confidence: 0.7,
+          evidenceRefs: ['PDF p. 42'],
+        }],
+        abstractionLevel: estimate(0.7),
+        strategicDemand: estimate(0.6),
+        technicalDemand: estimate(0.35),
+        proofComplexity: estimate(0.5),
+        estimatedEffortMinutes: estimate(25),
+        transferPotential: estimate(0.8),
+        topicLabels: estimate(['group theory']),
+        conceptLabels: estimate(['subgroups']),
+        skillLabels: estimate(['subgroup criterion']),
+        theoremLabels: estimate(['subgroup test']),
+        techniqueLabels: estimate(['closure and inverse argument']),
+        argumentTypes: estimate(['direct', 'contradiction']),
+      },
+      solutionAssessment: {
+        status: 'appears_valid',
+        reviewerKind: 'model',
+        reviewer: 'review-model',
+        rationale: 'No obvious gap detected; requires independent verification.',
+        issues: [],
+      },
+      teaching: {
+        pedagogicalRole: estimate('core proof pattern'),
+        centralIdea: 'Use closure and inverse closure inherited by the intersection.',
+        proofMap: 'Goal → arbitrary element → closure → inverse → identity/nonempty.',
+        recognitionCue: 'An intersection is a candidate for preserving shared closure properties.',
+        commonTraps: ['Forgetting non-emptiness.'],
+        reusableTools: ['Subgroup criterion.'],
+      },
+      duplicateCandidates: [],
+      reviewFlags: ['Check whether the source includes an explicit non-emptiness condition.'],
+    }],
+  };
+}
+
+describe('corpus-review adapter', () => {
+  it('maps per-axis estimates while preserving evidence references and provenance', () => {
+    const [projection] = projectCorpusReviewDocument(document());
+    expect(projection.profileVector.argumentCount).toMatchObject({
+      value: 4, confidence: 0.82, source: 'model_estimate',
+      evidenceRefs: ['PDF p. 42, Exercise 3'], sourceRef: 'PDF p. 42, Exercise 3',
+    });
+    expect(projection.profileVector.strategicDemand.value).toBe(0.6);
+    expect(projection.profileVector.transferPotential.value).toBe(0.8);
+    expect(projection.profileVector.argumentTypes.value).toEqual(['direct', 'contradiction']);
+    expect(projection.formatSuggestion.value).toBe('full_proof');
+    expect(projection.overallDifficulty.value).toBe(85);
+    expect(projection.reviewRun.model).toBe('review-model');
+  });
+
+  it('keeps free-text labels and prerequisites out of canonical tags and graph edges', () => {
+    const [projection] = projectCorpusReviewDocument(document());
+    expect(projection.candidateLabels.topics.value).toEqual(['group theory']);
+    expect(projection.candidateLabels.concepts.value).toEqual(['subgroups']);
+    expect(projection.candidateLabels.techniques.value).toEqual(['closure and inverse argument']);
+    expect(projection.candidatePrerequisites.concrete[0].label).toBe('subgroup definition');
+    expect(projection.candidatePrerequisites.soft[0].label).toBe('set intersection');
+    expect(projection.profileVector.concretePrerequisites.value).toBeNull();
+    expect(projection.profileVector.softPrerequisites.value).toBeNull();
+    expect(projection.profileVector.legacyPrerequisiteLabels.value).toBeNull();
+  });
+
+  it('does not infer scalar difficulty into unknown vector axes', () => {
+    const input = document();
+    input.problems[0].profile.argumentCount = estimate<number>(null);
+    input.problems[0].profile.reasoningDepth = estimate<number>(null);
+    const [projection] = projectCorpusReviewDocument(input);
+    expect(projection.overallDifficulty.value).toBe(85);
+    expect(projection.profileVector.argumentCount.value).toBeNull();
+    expect(projection.profileVector.reasoningDepth.value).toBeNull();
+  });
+
+  it('never converts a model or human appears-valid review into independent verification', () => {
+    const [projection] = projectCorpusReviewDocument(document());
+    expect(projection.solutionAssessment.status).toBe('appears_valid');
+    expect(projection.admission.status).toBe('candidate');
+    expect(projection.admission.reasons).toContain(
+      'The intake schema does not separately identify the solution source, so author-solution provenance cannot be asserted.',
+    );
+    expect(projection.admission.reasons).toContain('A corpus-review solution assessment is not independent verification.');
+    expect('independentVerification' in projection).toBe(false);
+  });
+
+  it('blocks restricted sources but keeps unknown rights as candidate-only', () => {
+    const restricted = document();
+    restricted.source.rightsStatus = 'restricted';
+    expect(projectCorpusReviewDocument(restricted)[0].admission.status).toBe('blocked');
+
+    const unknown = document();
+    unknown.source.rightsStatus = 'unknown';
+    expect(projectCorpusReviewDocument(unknown)[0].admission.status).toBe('candidate');
+    expect(projectCorpusReviewDocument(unknown)[0].admission.reasons).toContain('Source rights status is unknown.');
+  });
+
+  it('requires explicit unknown estimates and rejects malformed evidence references', () => {
+    const badUnknown = document();
+    badUnknown.problems[0].profile.argumentCount = {
+      ...estimate<number>(null), confidence: 0.5,
+    };
+    expect(() => projectCorpusReviewDocument(badUnknown)).toThrow(/unknown estimates must have null confidence/);
+
+    const badRefs = document();
+    badRefs.problems[0].profile.strategicDemand.evidenceRefs = ['PDF p. 42', '   '];
+    expect(() => projectCorpusReviewDocument(badRefs)).toThrow(/evidenceRefs/);
+  });
+
+  it('rejects duplicate problem IDs and invalid source kinds', () => {
+    const duplicate = document();
+    duplicate.problems.push({ ...duplicate.problems[0], number: 'E4' });
+    expect(() => projectCorpusReviewDocument(duplicate)).toThrow(/Duplicate problemId/);
+
+    const badSource = document();
+    (badSource.source as { kind: string }).kind = 'webpage_guess';
+    expect(() => projectCorpusReviewDocument(badSource)).toThrow(/source.kind/);
+  });
+
+  it('parses JSON and reports malformed files without partial projections', () => {
+    expect(() => parseAndProjectCorpusReviewDocument('{')).toThrow(/valid JSON/);
+    const raw = JSON.stringify(document());
+    expect(parseAndProjectCorpusReviewDocument(raw)).toHaveLength(1);
+  });
+});

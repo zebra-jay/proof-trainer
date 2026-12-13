@@ -53,6 +53,11 @@ describe('proof-architecture tutoring integration', () => {
     const prompt = buildTutorSystem({
       problem: problem(), hintLevel: 4, mode: 'worked_example', plan: null, learnerSummary: '',
     });
+    expect(prompt).toContain('central idea in plain language');
+    expect(prompt).toContain('which hypotheses/definitions/results it uses');
+    expect(prompt).toContain('Distinguish the clever idea from routine checking');
+    expect(prompt).toContain('identify it explicitly instead of silently fixing it');
+    expect(prompt).toContain('recognition cue');
     expect(prompt).toContain('why the next step needs it');
     expect(prompt).toContain('reconstruction from a blank page');
     expect(prompt).toContain('distinct transfer exercise');

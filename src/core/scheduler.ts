@@ -10,6 +10,7 @@ import {
 import { seedGraph, type KnowledgeGraph } from './graph';
 import { assessChallengeFit, type ChallengeFit } from './challenge-fit';
 import type { EvidenceLedger } from './learner-evidence';
+import type { LearnerPreferences } from './learner-preferences';
 
 /** FSRS card in a JSON-safe form. */
 export interface StoredCard {
@@ -106,6 +107,8 @@ export interface QueueInput {
   graph?: KnowledgeGraph;
   /** Optional independent/assisted capability history used for soft demand matching. */
   learnerEvidence?: EvidenceLedger;
+  /** Soft teaching preferences; never a gate or evidence source. */
+  learnerPreferences?: LearnerPreferences;
 }
 
 export interface PortfolioResult {
@@ -130,8 +133,53 @@ function effortPenalty(fit: ChallengeFit, slotMinutes: number): number {
   return Math.min(15, Math.max(0, fit.effortMinutes - slotMinutes) * 0.25);
 }
 
-function fitAdjustment(fit: ChallengeFit, weight: number): number {
-  return fit.score === null ? 0 : (fit.score - 0.5) * weight;
+function fitScoreForPreferences(fit: ChallengeFit, preferences?: LearnerPreferences): number | null {
+  if (!preferences || !fit.signals.length) return fit.score;
+  let weightedDistance = 0;
+  let totalWeight = 0;
+  for (const signal of fit.signals) {
+    let preferenceWeight = 1;
+    if (preferences.challengeEmphasis === 'strategic') {
+      if (signal.axis === 'strategicDemand') preferenceWeight = 2;
+      else if (signal.axis === 'technicalDemand' || signal.axis === 'proofComplexity') preferenceWeight = 0.5;
+    } else if (preferences.challengeEmphasis === 'technical') {
+      if (signal.axis === 'technicalDemand' || signal.axis === 'proofComplexity') preferenceWeight = 2;
+      else if (signal.axis === 'strategicDemand') preferenceWeight = 0.5;
+    }
+    const weight = signal.confidence * preferenceWeight;
+    weightedDistance += signal.distance * weight;
+    totalWeight += weight;
+  }
+  return totalWeight > 0 ? Math.max(0, Math.min(1, 1 - weightedDistance / totalWeight)) : fit.score;
+}
+
+function fitAdjustment(fit: ChallengeFit, weight: number, preferences?: LearnerPreferences): number {
+  const score = fitScoreForPreferences(fit, preferences);
+  return score === null ? 0 : (score - 0.5) * weight;
+}
+
+function normalizePreferenceLabel(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function topicPreferenceAdjustment(problem: Problem, preferences?: LearnerPreferences): number {
+  if (!preferences) return 0;
+  const topics = new Set(problemTopics(problem).map(normalizePreferenceLabel));
+  const interested = preferences.topicInterests.some((topic) => topics.has(normalizePreferenceLabel(topic)));
+  const avoided = preferences.topicAvoidances.some((topic) => topics.has(normalizePreferenceLabel(topic)));
+  return (interested ? 4 : 0) - (avoided ? 4 : 0);
+}
+
+function varietyScale(preferences?: LearnerPreferences): number {
+  if (preferences?.problemVariety === 'focused') return 0.65;
+  if (preferences?.problemVariety === 'broad_mix') return 1.15;
+  return 1;
+}
+
+function seenSiblingBase(preferences?: LearnerPreferences): number {
+  if (preferences?.repetition === 'targeted_only') return 35;
+  if (preferences?.repetition === 'frequent') return 60;
+  return 50;
 }
 
 function challengeReasons(fit: ChallengeFit, graph: KnowledgeGraph): string[] {
@@ -170,6 +218,8 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
   const labelFor = input.labelFor ?? techniqueLabelFor;
   const graph = input.graph ?? seedGraph();
   const slotMinutes = input.minutesPerProblem ?? 20;
+  const preferences = input.learnerPreferences;
+  const variety = varietyScale(preferences);
   const fitOf = (problem: Problem) => assessChallengeFit(problem, input.learnerEvidence, graph, labelFor);
   const level = (t: string): number => skills.get(t)?.level ?? 1;
   const attempts = (p: Problem): number => states.get(p.id)?.attempts ?? 0;
@@ -280,10 +330,11 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
         const qSeen = attempts(q) > 0;
         const shared = overlapCount(pConcepts, conceptsOf(q)) + overlapCount(pTopics, new Set(problemTopics(q)));
         const fit = fitOf(q);
-        let score = qSeen ? 50 : 20;
-        score += fitAdjustment(fit, 12) - effortPenalty(fit, slotMinutes);
-        if (qFmt !== pFmt) score += 25;
-        if (!coveredFormats.has(qFmt)) score += 10;
+        let score = qSeen ? seenSiblingBase(preferences) : 20;
+        score += fitAdjustment(fit, 12, preferences) - effortPenalty(fit, slotMinutes);
+        score += topicPreferenceAdjustment(q, preferences);
+        if (qFmt !== pFmt) score += 25 * variety;
+        if (!coveredFormats.has(qFmt)) score += 10 * variety;
         if (q.book !== p.book) score += 10;
         score += Math.min(20, shared * 6);
         return { q, qFmt, qSeen, score, fit, lastAttempt: states.get(q.id)?.lastAttemptAt ?? '' };
@@ -368,9 +419,10 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
           ? 35 + vectorExcess * 60
           : p.difficulty === target ? 40 : 20 - Math.abs(p.difficulty - target) * 5;
         score += vectorExcess === null ? level(primary(p)) * 4 : 0;
+        score += fitAdjustment(fit, 6, preferences) + topicPreferenceAdjustment(p, preferences);
         score -= effortPenalty(fit, slotMinutes);
-        if (topics.some((t) => !coveredTopicCounts.has(t))) score += 10;
-        if (!coveredFormats.has(fmt)) score += 8;
+        if (topics.some((t) => !coveredTopicCounts.has(t))) score += 10 * variety;
+        if (!coveredFormats.has(fmt)) score += 8 * variety;
         return { p, score, fit };
       })
       .filter((item): item is { p: Problem; score: number; fit: ChallengeFit } => item !== null)
@@ -417,11 +469,12 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       const addsFormat = !coveredFormats.has(fmt);
 
       let score = 0;
-      score += addsTopic ? 30 : -10 * minTopicRep;
-      score += addsFormat ? 22 : 0;
+      score += (addsTopic ? 30 : -10 * minTopicRep) * variety;
+      score += (addsFormat ? 22 : 0) * variety;
       const scalarWeight = fit.signals.length > 0 ? 0 : 12;
       score += diffGap <= 1 ? (scalarWeight - diffGap * (scalarWeight * 0.4)) : -scalarWeight * diffGap;
-      score += fitAdjustment(fit, 20) - effortPenalty(fit, slotMinutes);
+      score += fitAdjustment(fit, 20, preferences) - effortPenalty(fit, slotMinutes);
+      score += topicPreferenceAdjustment(p, preferences);
       score += Math.min(18, weakHits * 4);
       score += Math.min(18, unlocks * 6);
       if (lastBook && p.book !== lastBook) score += 4;

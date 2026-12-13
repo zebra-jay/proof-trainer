@@ -1,4 +1,5 @@
 import type { Candidate } from '../core/importer';
+import type { LearnerPreferences } from '../core/learner-preferences';
 import type { SubjectDefinition } from './subjects';
 import type { Technique } from './techniques';
 import type { CapabilityEvidenceSummary } from '../core/learner-evidence';
@@ -206,6 +207,8 @@ export interface FinishResult {
 export interface Api {
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch): Promise<Settings>;
+  getLearnerPreferences(): Promise<LearnerPreferences>;
+  saveLearnerPreferences(preferences: LearnerPreferences): Promise<LearnerPreferences>;
   listProblems(): Promise<ProblemSummary[]>;
   getCoverage(): Promise<CoverageInfo>;
   setCoverageAlias(field: 'topic' | 'skill' | 'technique', label: string, categoryId: string, subtopic: string): Promise<CoverageInfo>;
@@ -239,6 +242,8 @@ export interface Api {
 export const API_METHODS: Array<keyof Api> = [
   'getSettings',
   'saveSettings',
+  'getLearnerPreferences',
+  'saveLearnerPreferences',
   'listProblems',
   'getCoverage',
   'setCoverageAlias',

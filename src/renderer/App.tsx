@@ -9,11 +9,12 @@ import { Slices } from './Slices';
 import { Progress } from './Progress';
 import { Diagnostic } from './Diagnostic';
 import { Topics } from './Topics';
+import { Study } from './Study';
 
-type Tab = 'today' | 'topics' | 'diagnostic' | 'progress' | 'library' | 'import' | 'slices' | 'settings';
+type Tab = 'today' | 'topics' | 'study' | 'diagnostic' | 'progress' | 'library' | 'import' | 'slices' | 'settings';
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('today');
+  const [tab, setTab] = useState<Tab>('study');
   const [session, setSession] = useState(false);
   const [today, setToday] = useState<TodayInfo | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -54,7 +55,7 @@ export function App() {
     <div className="app">
       <div className="nav">
         <span className="brand">Proof Trainer</span>
-        {(['today', 'topics', 'diagnostic', 'progress', 'library', 'import', 'slices', 'settings'] as Tab[]).map((t) => (
+        {(['today', 'topics', 'study', 'diagnostic', 'progress', 'library', 'import', 'slices', 'settings'] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -65,6 +66,7 @@ export function App() {
           {error && <div className="err">{error}</div>}
           {tab === 'today' && <Today today={today} settings={settings} onStart={() => setSession(true)} goTo={setTab} />}
           {tab === 'topics' && <Topics today={today} onNavigate={setTab} onRefresh={refresh} />}
+          {tab === 'study' && <Study onOpenLibrary={() => setTab('library')} onOpenToday={() => setTab('today')} />}
           {tab === 'diagnostic' && <Diagnostic />}
           {tab === 'progress' && <Progress today={today} />}
           {tab === 'library' && <Library onChange={refresh} />}

@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => ({
         }
         return html.replace(
           rendererEntry,
-          '<script type="module" src="./web-api.js"></script>\n    ' + rendererEntry,
+          '<script type="module" src="./web-api.ts"></script>\n    ' + rendererEntry,
         );
       },
     }] : []),

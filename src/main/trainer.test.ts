@@ -59,6 +59,102 @@ async function solve(h: ReturnType<typeof setup>, selfGrade: 'hit' | 'partial' |
   return { a, judged };
 }
 
+
+describe('persistent learner evidence from real attempts', () => {
+  it('records independent execution evidence only for exactly resolved canonical skills', async () => {
+    const h = setup();
+    const problem = await h.trainer.addProblem(np('evidence-1', {
+      profile: {
+        difficulty: 20, solutionSteps: 2, solutionWords: 30, argumentTypes: ['direct'],
+        theorems: [], skills: ['Subgroup criterion'], prerequisites: [],
+        confidence: 'high', rationale: 'Reviewed exercise profile.',
+      },
+    }));
+    const { a } = await solve(h);
+    await h.trainer.finishAttempt(a.id, null, false);
+
+    const ledger = h.store.getLearnerEvidenceLedger();
+    expect(ledger.version).toBe(1);
+    expect(ledger.observations).toHaveLength(1);
+    expect(ledger.observations[0]).toMatchObject({
+      nodeId: 'subgroups',
+      dimension: 'execution',
+      taskId: problem.id,
+      kind: 'independent',
+      outcome: 'success',
+      assistance: 'none',
+      provenance: { source: 'problem_attempt', sourceId: a.id },
+    });
+  });
+
+  it('records hinted and solution-assisted attempts as assisted, never independent', async () => {
+    const hinted = setup();
+    await hinted.trainer.addProblem(np('evidence-hint'));
+    const first = await solve(hinted, 'hit', 1);
+    await hinted.trainer.finishAttempt(first.a.id, null, false);
+    expect(hinted.store.getLearnerEvidenceLedger().observations[0]).toMatchObject({
+      kind: 'assisted', assistance: 'hint',
+    });
+
+    const solved = setup();
+    await solved.trainer.addProblem(np('evidence-solution'));
+    const second = await solve(solved, 'hit', 4);
+    await solved.trainer.finishAttempt(second.a.id, null, false);
+    expect(solved.store.getLearnerEvidenceLedger().observations[0]).toMatchObject({
+      kind: 'assisted', assistance: 'solution',
+    });
+  });
+
+  it('does not turn disputed or unjudged attempts into capability evidence', async () => {
+    const disputed = setup();
+    await disputed.trainer.addProblem(np('evidence-disputed'));
+    const first = await solve(disputed);
+    await disputed.trainer.finishAttempt(first.a.id, null, true);
+    expect(disputed.store.getLearnerEvidenceLedger().observations).toHaveLength(0);
+
+    const offline = setup({ hasKey: false });
+    await offline.trainer.addProblem(np('evidence-offline'));
+    const second = await solve(offline);
+    expect(second.judged.verdict).toBeNull();
+    await offline.trainer.finishAttempt(second.a.id, null, false);
+    expect(offline.store.getLearnerEvidenceLedger().observations).toHaveLength(0);
+  });
+
+  it('does not guess canonical nodes from broad or unknown labels', async () => {
+    const h = setup();
+    const subject = await h.trainer.addSubject('Topology', ['Open sets']);
+    await h.trainer.addProblem(np('evidence-custom', {
+      techniques: [subject.techniques[0].id],
+      profile: {
+        difficulty: 25, solutionSteps: 2, solutionWords: 30, argumentTypes: ['direct'],
+        theorems: [], skills: ['Open sets'], prerequisites: [],
+        confidence: 'high', rationale: 'Custom vocabulary not in the reviewed graph.',
+      },
+    }));
+    const { a } = await solve(h);
+    await h.trainer.finishAttempt(a.id, null, false);
+    expect(h.store.getLearnerEvidenceLedger().observations).toHaveLength(0);
+  });
+
+  it('rolls back the attempt update if evidence validation fails', async () => {
+    const h = setup();
+    await h.trainer.addProblem(np('evidence-rollback'));
+    const { a } = await solve(h);
+    const row = h.store.getAttempt(a.id)!;
+    row.phase = 'done';
+    row.endedAt = '2026-12-12T10:10:00.000Z';
+    const invalid = {
+      id: 'invalid-retention', nodeId: 'subgroups', dimension: 'execution', taskId: 'later-task',
+      kind: 'retained', outcome: 'success', assistance: 'none', confidence: 0.9, quality: 0.9,
+      occurredAt: '2026-12-12T10:10:00.000Z',
+      provenance: { source: 'delayed_review', sourceId: 'invalid-review' },
+    };
+    expect(() => h.store.updateAttemptWithEvidence(row, [invalid])).toThrow(/prior successful independent/);
+    expect(h.store.getAttempt(a.id)?.phase).toBe('judged');
+    expect(h.store.getLearnerEvidenceLedger().observations).toHaveLength(0);
+  });
+});
+
 describe('custom subjects', () => {
   it('persists user-defined subjects and their techniques', async () => {
     const { trainer } = setup();

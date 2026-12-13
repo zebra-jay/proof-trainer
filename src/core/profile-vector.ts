@@ -151,10 +151,16 @@ function validateEstimate<T>(
     issues.push({ path, message: 'Known values require confidence in [0, 1].' });
   }
   if (typeof value.rationale !== 'string' || !value.rationale.trim()) issues.push({ path, message: 'Known values require a rationale.' });
+  if (value.sourceRef !== undefined && value.sourceRef !== null && (typeof value.sourceRef !== 'string' || !value.sourceRef.trim())) {
+    issues.push({ path, message: 'sourceRef must be non-empty text when supplied.' });
+  }
   validateValue(value.value, path, issues);
 }
 
-export function validateProblemProfileVector(vector: ProblemProfileVector): ProfileValidationIssue[] {
+export function validateProblemProfileVector(
+  vector: ProblemProfileVector,
+  canonicalNodeIds?: ReadonlySet<string>,
+): ProfileValidationIssue[] {
   const issues: ProfileValidationIssue[] = [];
   if (!vector || typeof vector !== 'object' || vector.version !== 1) {
     return [{ path: 'version', message: 'Unsupported or missing profile-vector version.' }];
@@ -186,6 +192,9 @@ export function validateProblemProfileVector(vector: ProblemProfileVector): Prof
         }
         if (seen.has(item.nodeId)) out.push({ path: itemPath, message: `Duplicate canonical node ID: ${item.nodeId}.` });
         seen.add(item.nodeId);
+        if (canonicalNodeIds && !canonicalNodeIds.has(item.nodeId)) {
+          out.push({ path: itemPath, message: `Unknown canonical node ID: ${item.nodeId}.` });
+        }
         if (!Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1) {
           out.push({ path: itemPath, message: 'Requirement confidence must be in [0, 1].' });
         }
@@ -197,10 +206,14 @@ export function validateProblemProfileVector(vector: ProblemProfileVector): Prof
   }
 
   validateEstimate('argumentTypes', vector.argumentTypes, issues, (items, path, out) => {
-    if (!Array.isArray(items) || items.some((item) => typeof item !== 'string')) {
-      out.push({ path, message: 'Argument types must be a string array.' });
+    if (!Array.isArray(items) || items.some((item) => !validArgumentTypes.has(item))) {
+      out.push({ path, message: 'Argument types must use a supported argument-type identifier.' });
     }
   });
+  const validArgumentTypes = new Set<ArgumentType>([
+    'direct', 'contradiction', 'contrapositive', 'induction', 'construction',
+    'counterexample', 'case_analysis', 'bijection', 'computation', 'structural', 'extremal',
+  ]);
   for (const field of ['theoremLabels', 'skillLabels', 'legacyPrerequisiteLabels'] as const) {
     validateEstimate(field, vector[field], issues, (items, path, out) => {
       if (!Array.isArray(items) || items.some((item) => typeof item !== 'string' || !item.trim())) {
@@ -208,11 +221,21 @@ export function validateProblemProfileVector(vector: ProblemProfileVector): Prof
       }
     });
   }
+  const concrete = vector.concretePrerequisites.value;
+  const soft = vector.softPrerequisites.value;
+  if (concrete && soft) {
+    const concreteIds = new Set(concrete.map((item) => item.nodeId));
+    for (const item of soft) {
+      if (concreteIds.has(item.nodeId)) {
+        issues.push({ path: 'softPrerequisites', message: `Prerequisite ${item.nodeId} cannot be both concrete and soft.` });
+      }
+    }
+  }
   return issues;
 }
 
-export function assertValidProblemProfileVector(vector: ProblemProfileVector): void {
-  const issues = validateProblemProfileVector(vector);
+export function assertValidProblemProfileVector(vector: ProblemProfileVector, canonicalNodeIds?: ReadonlySet<string>): void {
+  const issues = validateProblemProfileVector(vector, canonicalNodeIds);
   if (issues.length) {
     throw new Error(issues.map((issue) => `${issue.path}: ${issue.message}`).join('\n'));
   }

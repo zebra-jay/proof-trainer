@@ -86,6 +86,9 @@ describe('multidimensional challenge fit', () => {
     expect(assessChallengeFit(problem(vector), strategyLedger()).effortMinutes).toBe(45);
     vector.estimatedEffortMinutes.confidence = 0.69;
     expect(assessChallengeFit(problem(vector), strategyLedger()).effortMinutes).toBeNull();
+
+    vector.estimatedEffortMinutes.confidence = 0.9;
+    expect(assessChallengeFit(problem(vector)).effortMinutes).toBe(45);
   });
 
   it('does not score a problem when the learner has no evidence for its concepts', () => {

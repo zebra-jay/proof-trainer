@@ -22,7 +22,7 @@ Do not infer corpus size, completeness, correctness, or rights from these script
 
 ## What to supply
 
-For each batch, provide (1) problem pages with visible numbering; (2) matching author-solution pages, if available; (3) relevant notes or earlier sections defining terms/theorems; (4) bibliographic metadata; (5) rights status if known; and (6) this guide and the schema. Prefer 5–20 exercises per batch; use smaller batches for dense notation or poor scans. Keep source pages available for spot-checking.
+For each batch, provide (1) problem pages with visible numbering; (2) matching author-solution pages, if available; (3) relevant notes or earlier sections defining terms/theorems, marking any exercises explicitly stated in those notes; (4) bibliographic metadata; (5) rights status if known; and (6) this guide and the schema. Prefer 5–20 exercises per batch; use smaller batches for dense notation or poor scans. Keep source pages available for spot-checking.
 
 ## Required separation of concerns
 
@@ -93,4 +93,4 @@ Attach the problem pages, answer pages, contextual notes, and corpus-review.sche
 >
 > Assess whether each supplied author solution appears to prove the exact statement. Identify unsupported steps, hidden assumptions, missing cases, or mismatches. This is model review only: never mark independent verification, human review, or qualified-core admission complete. Keep model-generated proof maps, hints, recognition cues, and notes separate from the author solution.
 >
-> Do not create exercises from expository notes, optimize for a target difficulty distribution, or force a single topic/technique. Return only schema-valid JSON; include uncertainty rather than guessing.
+> Do not create exercises from unmarked expository notes; do extract exercises explicitly stated in notes. Do not optimize for a target difficulty distribution or force a single topic/technique. Return only schema-valid JSON; include uncertainty rather than guessing.

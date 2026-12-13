@@ -6,6 +6,8 @@ import type { Api } from '../shared/api';
 const METHODS: Array<keyof Api> = [
   'getSettings',
   'saveSettings',
+  'getLearnerPreferences',
+  'saveLearnerPreferences',
   'listProblems',
   'getCoverage',
   'setCoverageAlias',

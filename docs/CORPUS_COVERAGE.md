@@ -36,3 +36,17 @@ console.log(report.unclassifiedProblemIds);
 ```
 
 This report describes the coverage of the supplied corpus only. It does not claim that the corpus is complete, that a label mapping is mathematically correct, or that a problem's estimated profile is verified.
+
+
+## Coverage is not quality or pedagogical adequacy
+
+A nonzero exercise count for a subtopic does not establish that the corpus has enough varied, valid, source-reviewed problems to teach it. Coverage counts do not measure:
+- distinct proof structures or exercise formats;
+- source diversity or duplicate/template concentration;
+- author-solution completeness and correspondence;
+- mathematical correctness or independent verification;
+- per-field profile confidence and prerequisite validity;
+- rights to store/display source text; or
+- whether problems support diagnosis, reconstruction, and transfer.
+
+Use the matrix to find absences and candidate imbalance, then inspect the actual exercises and their review records. Do not optimize the corpus to make the matrix look uniformly populated.

@@ -12,13 +12,13 @@ Proof Trainer accepts JSON problem packs so that exercise extraction and profili
 
 See [problem-import.example.json](./problem-import.example.json) for a complete example.
 
-## Prompt for a chat model
+## LLM-assisted extraction and review
 
-Upload one textbook section and its corresponding solutions, then provide the JSON Schema and use this instruction:
+For the recommended workflow, use docs/LLM_CORPUS_REVIEW.md with the separate intake contract docs/corpus-review.schema.json. That workflow asks a model to transcribe, profile, and flag problems while preserving field-level evidence and uncertainty.
 
-> Create one Proof Trainer problem pack in JSON using the supplied schema. Transcribe every exercise in this section faithfully, preserving exercise numbers, subparts and mathematical notation in LaTeX. Match each reference solution by exercise number; use null when no solution is supplied. For every exercise, estimate difficulty on the cross-book 0–100 scale and profile solution steps, solution word count, argument types, named theorems, atomic skills, prerequisites, confidence and a concise rationale. When appropriate, also include the optional `format` (`fluency_drill`, `recall_discrimination`, `example_counterexample`, `method_selection`, `proof_fragment`, `proof_diagnosis`, `full_proof`, `transfer`) and canonical `topics`. Do not invent missing solution steps, theorems or prerequisites. Use only technique IDs from the selected subject's technique list. When the source explicitly supplies the solution author's identity, work title, edition/version, exercise location and rights evidence, include `solutionProvenance`; never invent copyright or permission status. Include `independentVerification` with status `verified` only if a human has independently checked the solution, otherwise use `not_reviewed` or omit it. Keep any AI-generated hints, explanations or alternate solutions in `solutionAssistance`, never in the author solution field. Keep the section as one pack, use the exact subjectId, and return JSON only without Markdown fences. If a field is uncertain, lower confidence and explain the uncertainty rather than guessing.
+**Important:** corpus-review.schema.json is an intake/review format, not the app's currently supported import format. The app still accepts proof-trainer-problems version 1 as defined in problem-import.schema.json. Do not rename an intake file or assume it is importable. After review, map only approved records into v1 packs; the current v1 importer does not persist the full multidimensional profile vector.
 
-Before importing, compare transcribed statements and solutions with the source pages. Scanned math can be misread; the app validates structure, not mathematical correctness. Do not mark a solution independently verified unless you have actually checked it against the source or a separate derivation.
+Use source pages and solution pages as separate inputs when possible. Notes may be supplied as context for definitions and theorem statements, but do not ask the model to invent exercises from expository prose. If no author solution is supplied for an exercise, preserve solution: null; do not generate one and label it as the author's.
 
 ## Important details
 

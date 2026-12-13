@@ -12,7 +12,7 @@
 
 ## 1. What this project is
 
-Proof Trainer is intended to be a **problem-first, adaptive mathematics and proof-learning system**. It should take a substantial corpus of exercises from multiple books and sources, understand the concepts and skills those exercises require, locate the learner's actual starting point, and guide the learner from there.
+Proof Trainer is intended to be an **adaptive, problem-centred mathematical apprenticeship** for learners with uneven prior knowledge. It should curate a substantial corpus of exercises from multiple sources, understand the concepts and capabilities they require, locate the learner's actual strengths and bottlenecks, and guide them through problems, reusable mathematical tools, proof architecture, and transfer.
 
 The governing principle is:
 
@@ -22,10 +22,10 @@ This is not meant to become primarily a lecture generator, notes application, te
 
 ### Product requirements
 
-- Start from no assumed knowledge. Do not assume the learner knows the textbook's definitions, notation, or chapter sequence.
+- Do not assume a global beginner or advanced level. Diagnose prior knowledge and capability separately across topics and proof skills; avoid reteaching what the learner can already demonstrate.
 - Use many books and sources. Books are provenance, not the curriculum structure.
 - Build one unified, deduplicated exercise pool across sources and topics.
-- Preserve source provenance: book, edition if known, page, chapter, section, exercise number, and solution source.
+- Preserve source provenance: author, work, edition/version, page, chapter, section, exercise identity, author-provided solution location, and permission/licensing status. A qualified core-corpus exercise must have an author-provided solution; AI-generated solutions do not satisfy this gate. Track independent verification separately.
 - Provide substantial exercise volume and variety across topics. Do not narrow the experience to one topic or one book.
 - Avoid blind repetition. Revisit a skill for a reason: forgetting risk, a diagnosed gap, or a transfer/retention check.
 - Prefer new variants, different representations, and distinct exercises over repeating the same template.

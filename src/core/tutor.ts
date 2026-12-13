@@ -84,7 +84,7 @@ Judge the mathematics, not the style. A different valid proof from the reference
 Respond with JSON only, no prose and no code fences, in exactly this shape:
 {"steps":[{"n":1,"text":"short paraphrase of the step","status":"valid|unjustified|wrong","load_bearing":true,"note":"why"}],"holds":true,"first_break_step":null,"error_type":null,"confidence":"high|medium|low","summary":"at most two sentences"}
 
-"confidence" is how sure you are of your own verdict. In the summary, identify the narrowest observed bottleneck (knowledge, parsing, recognition, strategy, decomposition, execution, or communication) and explain the first load-bearing gap. Do not confuse notation/style preferences with mathematical invalidity.`;
+"holds" is true only if the whole proof is correct. "error_type" is null when it holds, otherwise one of: wrong_technique, execution_gap, forgotten_fact, slip. "confidence" is how sure you are of your own verdict. In the summary, identify the narrowest observed bottleneck (knowledge, parsing, recognition, strategy, decomposition, execution, or communication) and explain the first load-bearing gap. Do not confuse notation/style preferences with mathematical invalidity.`;
 
 export function buildJudgeUser(problem: Problem, studentSolution: string): string {
   return [

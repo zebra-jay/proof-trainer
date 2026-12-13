@@ -292,6 +292,8 @@ describe('canonical graph prerequisite integration', () => {
       unmet: ['foundation'],
       unresolved: [],
       unavailable: [],
+      soft: [],
+      unclassified: ['Foundational sets'],
     });
   });
 
@@ -304,6 +306,18 @@ describe('canonical graph prerequisite integration', () => {
 
     expect(prerequisiteStatus(problem, corpus, mastery, graph).unmet).toEqual([]);
   });
+  it('keeps even resolvable legacy prerequisite labels unclassified instead of hard-gating', () => {
+    const foundation = makeProblem('foundation-ex', { profile: prof(['sets']) });
+    const problem = makeProblem('legacy-prereq', {
+      profile: prof(['Independent topic'], ['Foundational sets']),
+    });
+    const corpus = buildCorpusConceptIndex([foundation, problem], undefined, graph);
+    const mastery = buildLearnerConceptMastery([foundation, problem], new Map(), new Map(), undefined, graph);
+    const status = prerequisiteStatus(problem, corpus, mastery, graph);
+    expect(status.unmet).toEqual([]);
+    expect(status.unclassified).toEqual(['Foundational sets']);
+  });
+
 
   it('reports unknown prerequisite labels without blocking the problem', () => {
     const problem = makeProblem('unknown-prereq', {
@@ -314,7 +328,8 @@ describe('canonical graph prerequisite integration', () => {
     const status = prerequisiteStatus(problem, corpus, mastery, graph);
 
     expect(status.unmet).toEqual([]);
-    expect(status.unresolved).toEqual(['A theorem absent from the graph']);
+    expect(status.unresolved).toEqual([]);
+    expect(status.unclassified).toEqual(['A theorem absent from the graph']);
   });
 
   it('does not deadlock when a graph prerequisite has no other provider in the corpus', () => {
@@ -420,7 +435,10 @@ describe('canonical graph prerequisite integration', () => {
       const problem = makeProblem(id, { profileVector: vector });
       const corpus = buildCorpusConceptIndex([foundation, problem], undefined, graph);
       const mastery = buildLearnerConceptMastery([foundation, problem], new Map(), new Map(), undefined, graph);
-      expect(prerequisiteStatus(problem, corpus, mastery, graph).unmet).toEqual([]);
+      const status = prerequisiteStatus(problem, corpus, mastery, graph);
+      expect(status.unmet).toEqual([]);
+      if (id === 'soft') expect(status.soft).toEqual(['foundation']);
+      if (id === 'legacy') expect(status.unclassified).toEqual(['Foundational sets']);
     }
   });
 

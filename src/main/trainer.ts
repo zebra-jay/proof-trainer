@@ -24,6 +24,8 @@ import { parseProblemFile } from '../core/problem-file';
 import { assessCorpusAdmission } from '../core/admission';
 import { buildGraph, resolveConcept, SEED_NODES, SEED_EDGES } from '../core/graph';
 import { recordTutorVerdictEvidence } from '../core/tutor-evidence';
+import { summarizeEvidence } from '../core/learner-evidence';
+import { assessmentReport } from '../core/retention';
 import type { AttemptRow, Store } from './db';
 import type { PdfImporter } from './pdfimport';
 import type { LlmFn } from './llm';
@@ -545,6 +547,24 @@ export class Trainer {
     const minutesUsed = attempts.reduce((t, a) => t + a.activeSeconds, 0) / 60;
     const budgetMinutes = await this.budget();
     const graded = this.store.recentFinished(20).filter((a) => a.calibration !== null);
+    const evidenceLedger = this.store.getEvidenceLedger();
+    const capabilitySummaries = summarizeEvidence(evidenceLedger);
+    const assessmentByKey = new Map(assessmentReport(evidenceLedger, this.now().toISOString())
+      .map((item) => [`${item.nodeId}\\u0000${item.dimension}`, item]));
+    const capabilityProgress = capabilitySummaries.map((summary) => {
+      const assessment = assessmentByKey.get(`${summary.nodeId}\\u0000${summary.dimension}`);
+      return {
+        ...summary,
+        retention: assessment?.retention ?? {
+          nodeId: summary.nodeId, dimension: summary.dimension, stage: 'not_ready' as const,
+          dueAt: null, overdueDays: 0, retainedSuccesses: 0,
+          reason: 'No successful independent work yet, so there is nothing to retain.',
+        },
+        transfer: assessment?.transfer ?? 'none' as const,
+        transferFailures: assessment?.transferFailures ?? 0,
+        nextStep: assessment?.nextStep ?? 'Needs more independent work on distinct tasks.',
+      };
+    });
     const upcoming: UpcomingItem[] = rem.slice(0, 3).map((i) => {
       const p = this.store.getProblem(i.problemId);
       const format = p ? (i.reason?.format ?? inferExerciseFormat(p)) : 'full_proof';
@@ -565,6 +585,7 @@ export class Trainer {
       problemCount: this.store.allProblems().length,
       skills: [...this.store.allSkills().values()].sort((a, b) => a.technique.localeCompare(b.technique)),
       overconfidenceRate: graded.length ? graded.filter((a) => a.calibration === 'overconfident').length / graded.length : null,
+      capabilityProgress,
     };
   }
 

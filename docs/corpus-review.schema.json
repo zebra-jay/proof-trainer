@@ -17,7 +17,7 @@
       "const": "proof-trainer-corpus-review"
     },
     "version": {
-      "const": 1
+      "const": 2
     },
     "source": {
       "$ref": "#/$defs/source"
@@ -423,7 +423,9 @@
         "extractionNotes",
         "profile",
         "solutionAssessment",
-        "teaching"
+        "teaching",
+        "solutionSource",
+        "independentVerification"
       ],
       "properties": {
         "problemId": {
@@ -593,8 +595,93 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "solutionSource": {
+          "$ref": "#/$defs/solutionSource"
+        },
+        "independentVerification": {
+          "$ref": "#/$defs/independentVerification"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "solution": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solutionSource": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "solution": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solutionSource": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "solution": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solutionLocator": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "solution": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solutionLocator": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "numberEstimate": {
       "type": "object",
@@ -1046,6 +1133,269 @@
           ]
         }
       }
+    },
+    "solutionSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceType",
+        "author",
+        "workTitle",
+        "editionOrVersion",
+        "exerciseNumber",
+        "permissionStatus"
+      ],
+      "properties": {
+        "sourceType": {
+          "enum": [
+            "author_published",
+            "instructor_provided",
+            "user_supplied"
+          ]
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "workTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "editionOrVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "exerciseNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "page": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "section": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "sourceLocation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        },
+        "permissionStatus": {
+          "enum": [
+            "public_domain",
+            "open_license",
+            "permission_granted",
+            "user_owned",
+            "unknown",
+            "restricted"
+          ]
+        },
+        "licenseName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "permissionReference": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        }
+      }
+    },
+    "independentVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "verifierKind",
+        "verifier",
+        "verifiedAt",
+        "method",
+        "evidenceRefs",
+        "note"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "not_reviewed",
+            "verified",
+            "discrepancy",
+            "rejected"
+          ]
+        },
+        "verifierKind": {
+          "enum": [
+            "none",
+            "human",
+            "human_plus_tool"
+          ]
+        },
+        "verifier": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "verifiedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "method": {
+          "enum": [
+            "none",
+            "independent_redo",
+            "source_cross_check",
+            "formal_checker",
+            "expert_review",
+            "other"
+          ]
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verifierKind": {
+                "enum": [
+                  "human",
+                  "human_plus_tool"
+                ]
+              },
+              "verifier": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verifiedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "method": {
+                "not": {
+                  "const": "none"
+                }
+              },
+              "evidenceRefs": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_reviewed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verifierKind": {
+                "const": "none"
+              },
+              "verifier": {
+                "type": "null"
+              },
+              "verifiedAt": {
+                "type": "null"
+              },
+              "method": {
+                "const": "none"
+              },
+              "evidenceRefs": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "discrepancy",
+                  "rejected"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verifierKind": {
+                "enum": [
+                  "human",
+                  "human_plus_tool"
+                ]
+              },
+              "verifier": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verifiedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "method": {
+                "not": {
+                  "const": "none"
+                }
+              },
+              "evidenceRefs": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

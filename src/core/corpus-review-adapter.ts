@@ -1,11 +1,14 @@
 import type {
   ArgumentType,
+  AuthorSolutionProvenance,
   ExerciseFormat,
+  IndependentVerification,
   ProfileEstimate,
   ProfileEvidenceSource,
   ProblemProfileVector,
 } from '../shared/types';
 import { emptyProblemProfileVector, validateProblemProfileVector } from './profile-vector';
+import { assessCorpusAdmission } from './admission';
 
 export type ReviewEstimateSource = 'model_estimate' | 'human_review' | 'author_solution' | 'unknown';
 
@@ -47,6 +50,30 @@ export interface CorpusReviewPrerequisite {
   evidenceRefs: string[];
 }
 
+export interface CorpusReviewSolutionSource {
+  sourceType: 'author_published' | 'instructor_provided' | 'user_supplied';
+  author: string;
+  workTitle: string;
+  editionOrVersion: string;
+  exerciseNumber: string;
+  page?: string | null;
+  section?: string | null;
+  sourceLocation?: string | null;
+  permissionStatus: 'public_domain' | 'open_license' | 'permission_granted' | 'user_owned' | 'unknown' | 'restricted';
+  licenseName?: string | null;
+  permissionReference?: string | null;
+}
+
+export interface CorpusReviewIndependentVerification {
+  status: 'not_reviewed' | 'verified' | 'discrepancy' | 'rejected';
+  verifierKind: 'none' | 'human' | 'human_plus_tool';
+  verifier: string | null;
+  verifiedAt: string | null;
+  method: 'none' | 'independent_redo' | 'source_cross_check' | 'formal_checker' | 'expert_review' | 'other';
+  evidenceRefs: string[];
+  note: string;
+}
+
 export interface CorpusReviewSolutionAssessment {
   status: 'not_assessed' | 'appears_valid' | 'possible_gap' | 'incorrect' | 'unclear';
   reviewerKind: 'model' | 'human' | 'none';
@@ -72,6 +99,8 @@ export interface CorpusReviewProblem {
   statementLocator: string;
   solution: string | null;
   solutionLocator: string | null;
+  solutionSource: CorpusReviewSolutionSource | null;
+  independentVerification: CorpusReviewIndependentVerification;
   extractionNotes: string[];
   profile: {
     format: ReviewEstimate<ExerciseFormat>;
@@ -101,7 +130,7 @@ export interface CorpusReviewProblem {
 
 export interface CorpusReviewDocument {
   format: 'proof-trainer-corpus-review';
-  version: 1;
+  version: 1 | 2;
   source: CorpusReviewSource;
   contextSources?: CorpusReviewContextSource[];
   reviewRun: {
@@ -124,6 +153,8 @@ export interface CorpusReviewProjection {
   statementLocator: string;
   solution: string | null;
   solutionLocator: string | null;
+  solutionProvenance: AuthorSolutionProvenance | null;
+  independentVerification: IndependentVerification;
   profileVector: ProblemProfileVector;
   formatSuggestion: ProfileEstimate<ExerciseFormat>;
   overallDifficulty: ProfileEstimate<number>;
@@ -145,7 +176,7 @@ export interface CorpusReviewProjection {
   reviewFlags: string[];
   reviewRun: CorpusReviewDocument['reviewRun'];
   admission: {
-    status: 'candidate' | 'blocked';
+    status: 'qualified' | 'candidate' | 'blocked';
     reasons: string[];
   };
 }
@@ -298,7 +329,86 @@ function validateTeaching(value: unknown, path: string): CorpusReviewTeaching {
   };
 }
 
-function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
+function validateSolutionSource(
+  value: unknown,
+  solution: string | null,
+  solutionLocator: string | null,
+  path: string,
+): CorpusReviewSolutionSource | null {
+  if (solution === null) {
+    if (value !== null) throw new Error(`${path} must be null when no solution is supplied.`);
+    if (solutionLocator !== null) throw new Error(`${path}: solutionLocator must be null when no solution is supplied.`);
+    return null;
+  }
+  if (!isRecord(value)) throw new Error(`${path} must identify the source of the supplied solution.`);
+  if (!solutionLocator?.trim()) throw new Error(`${path} requires a non-empty solution locator.`);
+  const sourceTypes = ['author_published', 'instructor_provided', 'user_supplied'];
+  const permissionStatuses = ['public_domain', 'open_license', 'permission_granted', 'user_owned', 'unknown', 'restricted'];
+  if (!sourceTypes.includes(String(value.sourceType))) throw new Error(`${path}.sourceType is invalid.`);
+  if (!permissionStatuses.includes(String(value.permissionStatus))) throw new Error(`${path}.permissionStatus is invalid.`);
+  const optionalText = (key: string): string | null | undefined => {
+    const item = value[key];
+    if (item === undefined) return undefined;
+    if (item !== null && typeof item !== 'string') throw new Error(`${path}.${key} must be text or null.`);
+    return item as string | null;
+  };
+  return {
+    sourceType: value.sourceType as CorpusReviewSolutionSource['sourceType'],
+    author: requireText(value.author, `${path}.author`),
+    workTitle: requireText(value.workTitle, `${path}.workTitle`),
+    editionOrVersion: requireText(value.editionOrVersion, `${path}.editionOrVersion`),
+    exerciseNumber: requireText(value.exerciseNumber, `${path}.exerciseNumber`),
+    page: optionalText('page'),
+    section: optionalText('section'),
+    sourceLocation: optionalText('sourceLocation') ?? solutionLocator,
+    permissionStatus: value.permissionStatus as CorpusReviewSolutionSource['permissionStatus'],
+    licenseName: optionalText('licenseName'),
+    permissionReference: optionalText('permissionReference'),
+  };
+}
+
+function validateIndependentVerification(value: unknown, path: string): CorpusReviewIndependentVerification {
+  if (!isRecord(value)) throw new Error(`${path} must be an explicit independent-verification record.`);
+  const statuses = ['not_reviewed', 'verified', 'discrepancy', 'rejected'];
+  const verifierKinds = ['none', 'human', 'human_plus_tool'];
+  const methods = ['none', 'independent_redo', 'source_cross_check', 'formal_checker', 'expert_review', 'other'];
+  if (!statuses.includes(String(value.status))) throw new Error(`${path}.status is invalid.`);
+  if (!verifierKinds.includes(String(value.verifierKind))) throw new Error(`${path}.verifierKind is invalid.`);
+  if (!methods.includes(String(value.method))) throw new Error(`${path}.method is invalid.`);
+  const verifier = value.verifier;
+  const verifiedAt = value.verifiedAt;
+  if (verifier !== null && typeof verifier !== 'string') throw new Error(`${path}.verifier must be text or null.`);
+  if (verifiedAt !== null && (typeof verifiedAt !== 'string' || !Number.isFinite(Date.parse(verifiedAt)))) {
+    throw new Error(`${path}.verifiedAt must be a valid timestamp or null.`);
+  }
+  if (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim())) {
+    throw new Error(`${path}.evidenceRefs must contain non-empty source locators.`);
+  }
+  if (typeof value.note !== 'string') throw new Error(`${path}.note must be text.`);
+  if (value.status === 'not_reviewed') {
+    if (value.verifierKind !== 'none' || value.method !== 'none' || verifier !== null || verifiedAt !== null || value.evidenceRefs.length !== 0) {
+      throw new Error(`${path}: not_reviewed records must not claim a verifier, timestamp, method, or evidence.`);
+    }
+  } else {
+    if (value.verifierKind === 'none' || typeof verifier !== 'string' || !verifier.trim()) {
+      throw new Error(`${path}: reviewed records require a named human verifier.`);
+    }
+    if (typeof verifiedAt !== 'string' || !Number.isFinite(Date.parse(verifiedAt)) || value.method === 'none' || value.evidenceRefs.length === 0) {
+      throw new Error(`${path}: reviewed records require a timestamp, method, and evidence reference.`);
+    }
+  }
+  return {
+    status: value.status as CorpusReviewIndependentVerification['status'],
+    verifierKind: value.verifierKind as CorpusReviewIndependentVerification['verifierKind'],
+    verifier: verifier as string | null,
+    verifiedAt: verifiedAt as string | null,
+    method: value.method as CorpusReviewIndependentVerification['method'],
+    evidenceRefs: [...value.evidenceRefs] as string[],
+    note: value.note,
+  };
+}
+
+function validateProblem(problem: unknown, index: number, schemaVersion: 1 | 2): CorpusReviewProblem {
   const path = `problems[${index}]`;
   if (!isRecord(problem)) throw new Error(`${path} must be an object.`);
   const profile = problem.profile;
@@ -311,6 +421,16 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
   if (!isRecord(problem.teaching)) throw new Error(`${path}.teaching must be an object.`);
   const solutionLocator = problem.solutionLocator;
   if (solutionLocator !== null && typeof solutionLocator !== 'string') throw new Error(`${path}.solutionLocator must be text or null.`);
+  const solutionLocatorValue = solutionLocator as string | null;
+  const solutionSource = schemaVersion === 1 && problem.solutionSource === undefined
+    ? null
+    : validateSolutionSource(problem.solutionSource, solution as string | null, solutionLocatorValue, `${path}.solutionSource`);
+  const independentVerification = schemaVersion === 1 && problem.independentVerification === undefined
+    ? {
+        status: 'not_reviewed', verifierKind: 'none', verifier: null, verifiedAt: null,
+        method: 'none', evidenceRefs: [], note: 'Legacy v1 record; independent verification was not recorded.',
+      } as CorpusReviewIndependentVerification
+    : validateIndependentVerification(problem.independentVerification, `${path}.independentVerification`);
   const assessment = problem.solutionAssessment;
   if (!isRecord(assessment)) throw new Error(`${path}.solutionAssessment must be an object.`);
   const statuses = ['not_assessed', 'appears_valid', 'possible_gap', 'incorrect', 'unclear'];
@@ -325,7 +445,9 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
     statement: requireText(problem.statement, `${path}.statement`),
     statementLocator: requireText(problem.statementLocator, `${path}.statementLocator`),
     solution: solution as string | null,
-    solutionLocator: solutionLocator as string | null,
+    solutionLocator: solutionLocatorValue,
+    solutionSource,
+    independentVerification,
     extractionNotes: [...problem.extractionNotes] as string[],
     profile: {
       format: formatEstimate(profile.format, `${path}.profile.format`),
@@ -369,9 +491,10 @@ function validateProblem(problem: unknown, index: number): CorpusReviewProblem {
 }
 
 export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocument {
-  if (!isRecord(input) || input.format !== 'proof-trainer-corpus-review' || input.version !== 1) {
+  if (!isRecord(input) || input.format !== 'proof-trainer-corpus-review' || (input.version !== 1 && input.version !== 2)) {
     throw new Error('Unsupported corpus-review format or version.');
   }
+  const schemaVersion = input.version as 1 | 2;
   if (!isRecord(input.source)) throw new Error('source must be an object.');
   const source = input.source;
   const rights = ['public_domain', 'open_license', 'permission_granted', 'user_owned', 'unknown', 'restricted'];
@@ -406,7 +529,7 @@ export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocume
   if (!Array.isArray(input.problems) || input.problems.length < 1 || input.problems.length > 200) {
     throw new Error('problems must contain between 1 and 200 items.');
   }
-  const problems = input.problems.map(validateProblem);
+  const problems = input.problems.map((problem, index) => validateProblem(problem, index, schemaVersion));
   const ids = new Set<string>();
   for (const problem of problems) {
     if (ids.has(problem.problemId)) throw new Error(`Duplicate problemId: ${problem.problemId}.`);
@@ -425,7 +548,7 @@ export function validateCorpusReviewDocument(input: unknown): CorpusReviewDocume
       purpose: requireText(raw.purpose, `contextSources[${index}].purpose`),
     };
   }) : [];
-  return { format: 'proof-trainer-corpus-review', version: 1, source: sourceValue, contextSources, reviewRun, problems };
+  return { format: 'proof-trainer-corpus-review', version: schemaVersion, source: sourceValue, contextSources, reviewRun, problems };
 }
 
 export function projectCorpusReviewDocument(input: unknown): CorpusReviewProjection[] {
@@ -449,32 +572,59 @@ export function projectCorpusReviewDocument(input: unknown): CorpusReviewProject
     const vectorIssues = validateProblemProfileVector(vector);
     if (vectorIssues.length) throw new Error(`Invalid projected profile vector for ${problem.problemId}: ${vectorIssues.map((issue) => issue.message).join(' ')}`);
 
-    const reasons: string[] = [];
-    let status: 'candidate' | 'blocked' = 'candidate';
+    const solutionProvenance: AuthorSolutionProvenance | null = problem.solutionSource ? {
+      sourceType: problem.solutionSource.sourceType,
+      author: problem.solutionSource.author,
+      workTitle: problem.solutionSource.workTitle,
+      editionOrVersion: problem.solutionSource.editionOrVersion,
+      exerciseNumber: problem.solutionSource.exerciseNumber,
+      page: problem.solutionSource.page ?? null,
+      section: problem.solutionSource.section ?? null,
+      sourceLocation: problem.solutionSource.sourceLocation ?? problem.solutionLocator,
+      permissionStatus: problem.solutionSource.permissionStatus,
+      licenseName: problem.solutionSource.licenseName ?? null,
+      permissionReference: problem.solutionSource.permissionReference ?? null,
+    } : null;
+    const independentVerification: IndependentVerification = {
+      status: problem.independentVerification.status,
+      verifier: problem.independentVerification.verifier,
+      verifiedAt: problem.independentVerification.verifiedAt,
+      note: [
+        problem.independentVerification.note,
+        `Method: ${problem.independentVerification.method}.`,
+        ...problem.independentVerification.evidenceRefs.map((ref) => `Evidence: ${ref}`),
+      ].filter(Boolean).join(' '),
+      verifierKind: problem.independentVerification.verifierKind,
+      method: problem.independentVerification.method,
+      evidenceRefs: problem.independentVerification.evidenceRefs,
+    };
+    const admissionDecision = assessCorpusAdmission({
+      solution: problem.solution,
+      solutionProvenance,
+      independentVerification,
+    });
+    const reasons = [...admissionDecision.reasons];
+    let hardBlocked = admissionDecision.status === 'blocked';
     if (document.source.rightsStatus === 'restricted') {
-      status = 'blocked';
-      reasons.push('Source rights are marked restricted.');
+      hardBlocked = true;
+      reasons.push('Problem-statement source rights are marked restricted.');
     } else if (document.source.rightsStatus === 'unknown') {
-      reasons.push('Source rights status is unknown.');
+      reasons.push('Problem-statement source rights status is unknown.');
     }
     if (document.source.rightsStatus === 'open_license' && !document.source.licenseName?.trim()) {
-      reasons.push('Open-license name is missing.');
+      reasons.push('Problem-statement source open-license name is missing.');
     }
     if (document.source.rightsStatus === 'permission_granted' && !document.source.rightsEvidence?.trim()) {
-      reasons.push('Permission evidence is missing.');
-    }
-    if (!problem.solution?.trim()) reasons.push('No author/reference solution is supplied.');
-    else {
-      if (!problem.solutionLocator?.trim()) reasons.push('Solution locator is missing.');
-      reasons.push('The intake schema does not separately identify the solution source, so author-solution provenance cannot be asserted.');
-      reasons.push('A corpus-review solution assessment is not independent verification.');
+      reasons.push('Problem-statement source permission evidence is missing.');
     }
     if (problem.solutionAssessment.status === 'possible_gap' || problem.solutionAssessment.status === 'incorrect' || problem.solutionAssessment.status === 'unclear') {
-      reasons.push(`Solution review flag: ${problem.solutionAssessment.status}.`);
+      reasons.push(`Solution review flag requires reconciliation: ${problem.solutionAssessment.status}.`);
     }
-    if (problem.solutionAssessment.reviewerKind === 'model') {
-      reasons.push('Model review is not human or independent verification.');
-    }
+    const status: 'qualified' | 'candidate' | 'blocked' = hardBlocked
+      ? 'blocked'
+      : admissionDecision.status === 'qualified' && reasons.length === 1
+        ? 'qualified'
+        : 'candidate';
     return {
       problemId: problem.problemId,
       source: document.source,
@@ -485,6 +635,8 @@ export function projectCorpusReviewDocument(input: unknown): CorpusReviewProject
       statementLocator: problem.statementLocator,
       solution: problem.solution,
       solutionLocator: problem.solutionLocator,
+      solutionProvenance,
+      independentVerification,
       profileVector: vector,
       formatSuggestion: mapEstimate(problem.profile.format),
       overallDifficulty: mapEstimate(problem.profile.overallDifficulty),

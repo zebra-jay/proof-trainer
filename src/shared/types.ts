@@ -135,6 +135,9 @@ export interface IndependentVerification {
   verifier?: string | null;
   verifiedAt?: string | null;
   note?: string | null;
+  verifierKind?: 'none' | 'human' | 'human_plus_tool';
+  method?: 'none' | 'independent_redo' | 'source_cross_check' | 'formal_checker' | 'expert_review' | 'other';
+  evidenceRefs?: string[];
 }
 
 /** AI/human-generated tutoring material is stored separately from the author's solution. */

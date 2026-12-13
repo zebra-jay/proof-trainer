@@ -118,6 +118,7 @@ const VALID_OUTCOMES = new Set<EvidenceOutcome>(['success', 'partial', 'failure'
 const VALID_ASSISTANCE = new Set<AssistanceLevel>(['none', 'hint', 'worked_example', 'solution', 'not_recorded']);
 const SUCCESS_QUALITY_THRESHOLD = 0.7;
 const SUCCESS_CONFIDENCE_THRESHOLD = 0.5;
+const MIN_RETAINED_DELAY_MS = 24 * 60 * 60 * 1000;
 
 const VALID_SOURCES = new Set<EvidenceSourceKind>([
   'problem_attempt', 'diagnostic', 'delayed_review', 'transfer_task',
@@ -165,10 +166,71 @@ function validateEvidence(evidence: LearnerEvidence): void {
   }
 }
 
+function isSuccessfulEvidence(evidence: LearnerEvidence): boolean {
+  return evidence.outcome === 'success' &&
+    (evidence.quality ?? 0) >= SUCCESS_QUALITY_THRESHOLD &&
+    evidence.confidence >= SUCCESS_CONFIDENCE_THRESHOLD;
+}
+
+/** Latest relevant practice; a failed retained check does not reset the original reference point. */
+function latestRelevantPracticeTime(observations: LearnerEvidence[]): number | null {
+  let latest: number | null = null;
+  for (const item of observations) {
+    if (item.kind === 'retained' && !isSuccessfulEvidence(item)) continue;
+    const time = Date.parse(item.occurredAt);
+    latest = Math.max(latest ?? time, time);
+  }
+  return latest;
+}
+
+/**
+ * Validate the evidence kind against the history it claims to summarize.
+ * This is deliberately enforced at the ledger boundary: callers cannot bypass
+ * delayed-retention or demonstrated-transfer requirements by constructing records
+ * directly instead of using the assessment helper.
+ */
+function validateAgainstHistory(ledger: EvidenceLedger, evidence: LearnerEvidence): void {
+  const history = ledger.observations.filter(
+    (item) => item.nodeId === evidence.nodeId && item.dimension === evidence.dimension,
+  );
+
+  if (evidence.kind === 'retained') {
+    const hasIndependentSuccess = history.some(
+      (item) => item.kind === 'independent' && isSuccessfulEvidence(item),
+    );
+    if (!hasIndependentSuccess) {
+      throw new Error('Retained evidence requires prior successful independent evidence for this capability.');
+    }
+    const reference = latestRelevantPracticeTime(history);
+    const current = Date.parse(evidence.occurredAt);
+    if (reference === null || current - reference < MIN_RETAINED_DELAY_MS) {
+      throw new Error('Retained evidence requires at least 24 hours since the latest relevant practice.');
+    }
+  }
+
+  if (evidence.kind === 'transfer') {
+    const successfulIndependent = history.filter(
+      (item) => item.kind === 'independent' && isSuccessfulEvidence(item),
+    );
+    const distinctTasks = new Set(successfulIndependent.map((item) => item.taskId));
+    if (distinctTasks.size < 2) {
+      throw new Error('Transfer evidence requires demonstrated independent success on two distinct tasks first.');
+    }
+    if (history.some((item) => item.kind !== 'exposure' && item.taskId === evidence.taskId)) {
+      throw new Error('Transfer evidence must use a task not previously attempted for this capability.');
+    }
+    const reference = latestRelevantPracticeTime(history);
+    if (reference !== null && Date.parse(evidence.occurredAt) < reference) {
+      throw new Error('Transfer evidence cannot predate the independent work it is meant to transfer from.');
+    }
+  }
+}
+
 /** Validate and append an immutable observation. Existing IDs are never silently replaced. */
 export function recordEvidence(ledger: EvidenceLedger, evidence: LearnerEvidence): EvidenceLedger {
   if (ledger.version !== 1) throw new Error(`Unsupported evidence ledger version: ${ledger.version}`);
   validateEvidence(evidence);
+  validateAgainstHistory(ledger, evidence);
   if (ledger.observations.some((item) => item.id === evidence.id)) {
     throw new Error(`Duplicate evidence id: ${evidence.id}`);
   }

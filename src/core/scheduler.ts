@@ -419,7 +419,7 @@ export function buildPortfolioQueue(input: QueueInput): PortfolioResult {
       let score = 0;
       score += addsTopic ? 30 : -10 * minTopicRep;
       score += addsFormat ? 22 : 0;
-      const scalarWeight = fit.signals.length > 0 ? 6 : 12;
+      const scalarWeight = fit.signals.length > 0 ? 0 : 12;
       score += diffGap <= 1 ? (scalarWeight - diffGap * (scalarWeight * 0.4)) : -scalarWeight * diffGap;
       score += fitAdjustment(fit, 20) - effortPenalty(fit, slotMinutes);
       score += Math.min(18, weakHits * 4);

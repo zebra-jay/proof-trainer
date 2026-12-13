@@ -98,7 +98,9 @@ export function assessChallengeFit(
       ) continue;
 
       const summary = summarizeCapability(ledger, nodeId, mapping.dimension);
-      const target = TARGET_BY_STATUS[summary.status];
+      const target = summary.status === 'emerging' && summary.independentSuccessCount === 0
+        ? 0.25
+        : TARGET_BY_STATUS[summary.status];
       if (target === undefined) continue;
 
       const demand = normalizeDemand(mapping.axis, estimate.value);

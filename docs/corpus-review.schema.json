@@ -17,7 +17,7 @@
       "const": "proof-trainer-corpus-review"
     },
     "version": {
-      "const": 1
+      "const": 2
     },
     "source": {
       "$ref": "#/$defs/source"

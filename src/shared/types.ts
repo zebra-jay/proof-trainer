@@ -62,6 +62,8 @@ export interface ProfileEstimate<T> {
   source: ProfileEvidenceSource;
   rationale: string;
   sourceRef?: string | null;
+  /** All source locators supporting this individual estimate. */
+  evidenceRefs?: string[];
 }
 
 export interface ConceptRequirement {

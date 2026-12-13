@@ -59,9 +59,20 @@ describe('proof-architecture tutoring integration', () => {
     expect(prompt).toContain('identify it explicitly instead of silently fixing it');
     expect(prompt).toContain('recognition cue');
     expect(prompt).toContain('how a later step depends on it');
-    expect(prompt).toContain('reconstruction from a blank page');
+    expect(prompt).toContain('Then require a blank-page reconstruction');
     expect(prompt).toContain('distinct transfer exercise');
-    expect(prompt).toContain('Do not treat watching the proof as mastery');
+    expect(prompt).toContain('Do not treat watching or reconstructing a displayed proof as mastery');
+  });
+
+  it('reviews blank-page reconstruction as retrieval practice, not independent mastery evidence', () => {
+    const prompt = buildTutorSystem({
+      problem: problem(), hintLevel: 4, mode: 'worked_example', plan: null, learnerSummary: '',
+    });
+    expect(prompt).toContain('compare it against the source proof\'s load-bearing dependencies');
+    expect(prompt).toContain('single most consequential repair question first');
+    expect(prompt).toContain('not a cold independent attempt');
+    expect(prompt).toContain('must not be converted into independent learner evidence');
+    expect(prompt).toContain('Do not simply replace the learner\'s reconstruction');
   });
 
   it('handles problems without profiles without fabricating theorem or method metadata', () => {

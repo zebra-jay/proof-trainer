@@ -243,11 +243,12 @@ export class Store {
     const solutionProvenance = json<AuthorSolutionProvenance>(r.solution_provenance_json ?? null);
     const independentVerification = json<IndependentVerification>(r.independent_verification_json ?? null);
     const solutionAssistance = json<SolutionAssistanceRecord[]>(r.solution_assistance_json ?? null) ?? undefined;
+    const profileVector = this.getProblemProfileVector(r.id)?.vector;
     const problem: Problem = {
       id: r.id, book: r.book, number: r.number, statement: r.statement, solution: r.solution,
       trust: r.trust as Trust, techniques, difficulty: r.difficulty, createdAt: r.created_at,
       profile,
-      profileVector: this.getProblemProfileVector(r.id)?.vector ?? null,
+      ...(profileVector ? { profileVector } : {}),
       sliceId: r.slice_id ?? null,
       format: storedFormat ?? inferExerciseFormat({ format: undefined, statement: r.statement, profile }),
       topics,

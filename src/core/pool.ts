@@ -349,8 +349,10 @@ export function prerequisiteStatus(
         continue;
       }
       if (
+        !Number.isFinite(requirement.confidence) ||
         requirement.confidence < 0.5 ||
         softEstimate.confidence === null ||
+        !Number.isFinite(softEstimate.confidence) ||
         softEstimate.confidence < 0.5 ||
         !trustedSources.has(softEstimate.source)
       ) continue;

@@ -276,7 +276,7 @@ describe('portfolio scheduler', () => {
     const result = buildPortfolioQueue({
       problems,
       states: new Map(),
-      skills: new Map([['subgroup_test', { technique: 'subgroup_test', level: 2, recent: ['hit'] }]]),
+      skills: new Map<string, SkillState>([['subgroup_test', { technique: 'subgroup_test', level: 2, recent: ['hit'] }]]),
       now: NOW,
       budgetMinutes: 20,
       rng: () => 0.5,
@@ -313,7 +313,7 @@ describe('portfolio scheduler', () => {
     });
     const result = buildPortfolioQueue({
       problems, states: new Map(),
-      skills: new Map([['subgroup_test', { technique: 'subgroup_test', level: 2, recent: ['hit'] }]]),
+      skills: new Map<string, SkillState>([['subgroup_test', { technique: 'subgroup_test', level: 2, recent: ['hit'] }]]),
       now: NOW, budgetMinutes: 20, rng: () => 0.5, learnerEvidence: ledger,
     });
     expect(result.queue[0].problemId).toBe('short');

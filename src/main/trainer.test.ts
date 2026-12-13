@@ -971,6 +971,7 @@ describe('learner teaching preferences', () => {
     await h.trainer.today();
     const attempt = await h.trainer.startAttempt();
     expect(attempt).not.toBeNull();
+    await h.trainer.submitPlan(attempt!.id, 'subgroup_test', 'check closure and inverses');
     await h.trainer.sendMessage(attempt!.id, 'What should I notice?');
     expect(h.calls.at(-1)?.system).toContain('Topic interests (soft preference, not a curriculum order): graph theory');
     expect(h.calls.at(-1)?.system).toContain('Never infer mastery, weakness, prerequisite knowledge, or capability');

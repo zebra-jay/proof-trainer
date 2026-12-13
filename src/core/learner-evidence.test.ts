@@ -20,7 +20,7 @@ function observation(
     assistance,
     confidence: 0.9,
     quality: kind === 'exposure' ? null : 0.9,
-    occurredAt: `2026-12-${String(Number(id.replace(/\\D/g, '') || '1')).padStart(2, '0')}T10:00:00Z`,
+    occurredAt: '2026-12-01T10:00:00Z',
     provenance: { source: 'problem_attempt', sourceId: `problem-${id}` },
     ...over,
   };

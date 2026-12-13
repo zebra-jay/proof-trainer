@@ -136,14 +136,7 @@ These are separate branches, not merged runtime behavior. Re-check current state
 
 | PR | Work | Validation reported in PR description at snapshot time |
 |---|---|---|
-| #22 | Author-solution provenance, qualified-core admission, import/persistence changes | GitHub Actions CI #75 reported green |
-| #23 | Diagnostic placement pure module | Local typecheck/tests/build reported; CI not confirmed |
-| #24 | Proof-architecture guidance and bottleneck rubric; tutor prompt integration | GitHub Actions CI #84 reported green |
-| #25 | Retention, cold retrieval, and transfer assessment pure module | Local typecheck/tests/build reported; CI not confirmed |
-| #26 | Tutor verdict → learner evidence adapter | GitHub Actions CI #85 reported green |
-| #27 | Multidimensional problem-profile vector and conservative legacy adapter | GitHub Actions CI #86 reported green |
-| #28 | Append-time retained/transfer evidence guards | No local test/build; CI not confirmed |
-| #29 | Taxonomy-to-corpus coverage reporting primitive | No local test/build; CI not confirmed |
+| #29 | Taxonomy-to-corpus coverage reporting primitive | Open; no CI run or local test/typecheck/build result confirmed at snapshot time |
 
 A green result described in a PR body is not a substitute for checking the live check suite. Empty status/workflow responses mean validation is unknown, not passed.
 
@@ -186,11 +179,11 @@ Historical PT-01–PT-14 references in earlier PRs and issue #15 remain historic
 |---|---|---|
 | PT-12 | Canonical graph → scheduler integration | **Merged** in PR #20. Do not reopen without a specific defect. |
 | PT-13 | Author-solution provenance and qualified-corpus admission | **Merged** in PR #22. Extend the existing contract; do not create competing provenance fields. Large-scale ingestion/review remains. |
-| PT-14 | Atomic-skill learner evidence model | **Merged** in PR #21. Pure ledger exists; persistence/runtime integration remains. |
+| PT-14 | Atomic-skill learner evidence model | **Merged** in PR #21; append-time guards merged in PR #28 and SQLite persistence merged in PR #32. Runtime attempt integration remains. |
 | PT-15 | Diagnostic placement | **Merged** in PR #23. Pure module exists; remaining work is corpus-backed probe supply, persistence, and scheduler/UI wiring. |
 | PT-16 | Proof-architecture tutoring | **Merged** in PR #24. Pure scaffold and tutor prompt changes exist; remaining work is structured bottleneck evidence and curated transfer-queue wiring. |
 | PT-17 | Corpus ingestion, review, and coverage | **Not yet integrated.** Coordinate with PT-13 and the repository owner before touching importers. An unreviewed whole-book PDF importer patch was reported locally by the owner; it overlaps `pdfimport.ts`, trainer/import UI, API, and preload files. |
-| PT-18 | Retention, cold retrieval, and transfer | **Merged** in PR #25. Pure planner exists; remaining work is persistence and session/UI integration. PR #28 separately hardens ledger append invariants. |
+| PT-18 | Retention, cold retrieval, and transfer | **Merged** in PR #25 with append-time guards in PR #28. Remaining work is session/UI integration using the persisted ledger. |
 | PT-19 | Pedagogical evaluation fixtures | **Claimed/in progress in issue #15** at the snapshot time. Check the lease and branch before touching `src/core/evaluation/` or `docs/EVALUATION.md`. |
 | PT-20 | End-to-end integration and release validation | **Not started.** After the contracts land, exercise realistic corpus imports and complete sessions; report exact commands/platforms. |
 | PT-21 | Tutor verdict → learner evidence adapter | **Merged** in PR #26. Pure adapter exists; runtime attempt-completion wiring remains. |

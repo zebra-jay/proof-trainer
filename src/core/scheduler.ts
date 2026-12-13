@@ -159,7 +159,7 @@ function fitAdjustment(fit: ChallengeFit, weight: number, preferences?: LearnerP
 }
 
 function normalizePreferenceLabel(value: string): string {
-  return value.trim().toLowerCase().replace(/\\s+/g, ' ');
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function topicPreferenceAdjustment(problem: Problem, preferences?: LearnerPreferences): number {

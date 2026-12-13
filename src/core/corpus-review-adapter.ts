@@ -563,32 +563,59 @@ export function projectCorpusReviewDocument(input: unknown): CorpusReviewProject
     const vectorIssues = validateProblemProfileVector(vector);
     if (vectorIssues.length) throw new Error(`Invalid projected profile vector for ${problem.problemId}: ${vectorIssues.map((issue) => issue.message).join(' ')}`);
 
-    const reasons: string[] = [];
-    let status: 'candidate' | 'blocked' = 'candidate';
+    const solutionProvenance: AuthorSolutionProvenance | null = problem.solutionSource ? {
+      sourceType: problem.solutionSource.sourceType,
+      author: problem.solutionSource.author,
+      workTitle: problem.solutionSource.workTitle,
+      editionOrVersion: problem.solutionSource.editionOrVersion,
+      exerciseNumber: problem.solutionSource.exerciseNumber,
+      page: problem.solutionSource.page ?? null,
+      section: problem.solutionSource.section ?? null,
+      sourceLocation: problem.solutionSource.sourceLocation ?? problem.solutionLocator,
+      permissionStatus: problem.solutionSource.permissionStatus,
+      licenseName: problem.solutionSource.licenseName ?? null,
+      permissionReference: problem.solutionSource.permissionReference ?? null,
+    } : null;
+    const independentVerification: IndependentVerification = {
+      status: problem.independentVerification.status,
+      verifier: problem.independentVerification.verifier,
+      verifiedAt: problem.independentVerification.verifiedAt,
+      note: [
+        problem.independentVerification.note,
+        `Method: ${problem.independentVerification.method}.`,
+        ...problem.independentVerification.evidenceRefs.map((ref) => `Evidence: ${ref}`),
+      ].filter(Boolean).join(' '),
+      verifierKind: problem.independentVerification.verifierKind,
+      method: problem.independentVerification.method,
+      evidenceRefs: problem.independentVerification.evidenceRefs,
+    };
+    const admissionDecision = assessCorpusAdmission({
+      solution: problem.solution,
+      solutionProvenance,
+      independentVerification,
+    });
+    const reasons = [...admissionDecision.reasons];
+    let hardBlocked = admissionDecision.status === 'blocked';
     if (document.source.rightsStatus === 'restricted') {
-      status = 'blocked';
-      reasons.push('Source rights are marked restricted.');
+      hardBlocked = true;
+      reasons.push('Problem-statement source rights are marked restricted.');
     } else if (document.source.rightsStatus === 'unknown') {
-      reasons.push('Source rights status is unknown.');
+      reasons.push('Problem-statement source rights status is unknown.');
     }
     if (document.source.rightsStatus === 'open_license' && !document.source.licenseName?.trim()) {
-      reasons.push('Open-license name is missing.');
+      reasons.push('Problem-statement source open-license name is missing.');
     }
     if (document.source.rightsStatus === 'permission_granted' && !document.source.rightsEvidence?.trim()) {
-      reasons.push('Permission evidence is missing.');
-    }
-    if (!problem.solution?.trim()) reasons.push('No author/reference solution is supplied.');
-    else {
-      if (!problem.solutionLocator?.trim()) reasons.push('Solution locator is missing.');
-      reasons.push('The intake schema does not separately identify the solution source, so author-solution provenance cannot be asserted.');
-      reasons.push('A corpus-review solution assessment is not independent verification.');
+      reasons.push('Problem-statement source permission evidence is missing.');
     }
     if (problem.solutionAssessment.status === 'possible_gap' || problem.solutionAssessment.status === 'incorrect' || problem.solutionAssessment.status === 'unclear') {
-      reasons.push(`Solution review flag: ${problem.solutionAssessment.status}.`);
+      reasons.push(`Solution review flag requires reconciliation: ${problem.solutionAssessment.status}.`);
     }
-    if (problem.solutionAssessment.reviewerKind === 'model') {
-      reasons.push('Model review is not human or independent verification.');
-    }
+    const status: 'qualified' | 'candidate' | 'blocked' = hardBlocked
+      ? 'blocked'
+      : admissionDecision.status === 'qualified' && reasons.length === 1
+        ? 'qualified'
+        : 'candidate';
     return {
       problemId: problem.problemId,
       source: document.source,
@@ -599,6 +626,8 @@ export function projectCorpusReviewDocument(input: unknown): CorpusReviewProject
       statementLocator: problem.statementLocator,
       solution: problem.solution,
       solutionLocator: problem.solutionLocator,
+      solutionProvenance,
+      independentVerification,
       profileVector: vector,
       formatSuggestion: mapEstimate(problem.profile.format),
       overallDifficulty: mapEstimate(problem.profile.overallDifficulty),
